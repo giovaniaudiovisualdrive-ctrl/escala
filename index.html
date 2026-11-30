@@ -33,8 +33,11 @@ h1{margin:0;font-size:20px}.sub{color:var(--muted);font-size:12px;display:flex;a
 .grade{border-collapse:separate;border-spacing:0;font-size:11px;min-width:100%}
 .grade th,.grade td{overflow-wrap:anywhere;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:3px 5px;text-align:center;vertical-align:middle;min-width:86px;max-width:150px;line-height:1.25}
 .grade thead th{position:sticky;top:0;z-index:3;background:var(--panel2);font-weight:700}
-.grade .fx1{position:sticky;left:0;z-index:2;background:var(--panel);box-sizing:border-box;width:220px;min-width:220px;max-width:220px;text-align:left}
-.grade .fx2{position:sticky;left:220px;z-index:2;background:var(--panel2);box-sizing:border-box;width:124px;min-width:124px;max-width:124px;font-weight:800;font-size:10px;overflow-wrap:normal;word-break:normal}
+.grade .fx1{position:sticky;left:0;z-index:2;background:var(--panel);box-sizing:border-box;width:240px;min-width:240px;max-width:240px;text-align:left}
+.grade .fx2{position:sticky;left:240px;z-index:2;background:var(--panel2);box-sizing:border-box;width:172px;min-width:172px;max-width:172px;font-weight:800;font-size:11px;overflow-wrap:normal;word-break:normal}
+.grade-top{position:relative;left:50%;transform:translateX(-50%);width:calc(100vw - 20px);overflow-x:auto;overflow-y:hidden;height:16px;margin-bottom:4px}.grade-top div{height:1px}
+.grade-top::-webkit-scrollbar,.grade-wrap::-webkit-scrollbar{height:14px;width:12px}.grade-top::-webkit-scrollbar-thumb,.grade-wrap::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px;border:3px solid transparent;background-clip:padding-box}
+.gnav{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0 4px}.gnav .btn{padding:6px 10px;font-size:12px}
 .grade thead .fx1,.grade thead .fx2{z-index:4}
 .grade .hoje{box-shadow:inset 2px 0 0 var(--accent),inset -2px 0 0 var(--accent)}
 .grade td.vaga{background:rgba(255,91,95,.16);color:var(--red);font-weight:700;cursor:default}
@@ -45,9 +48,13 @@ h1{margin:0;font-size:20px}.sub{color:var(--muted);font-size:12px;display:flex;a
 .grade td.ed{cursor:pointer}.grade td.ed:hover{outline:2px solid var(--accent);outline-offset:-2px}
 .grade tr.evtop td,.grade tr.evtop th{border-top:4px solid var(--line)}
 .grade .fase{display:block;border-radius:5px;padding:2px 4px;font-size:9.5px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.grade .gst{display:block;border-radius:8px;padding:7px 8px;font-size:14px;font-weight:900;letter-spacing:.5px;text-align:center;margin-bottom:8px;border:0;width:100%;font-family:inherit}
+.grade .gst{display:block;border-radius:10px;padding:16px 8px;font-size:18px;font-weight:900;letter-spacing:.6px;text-align:center;margin-bottom:10px;border:0;width:100%;font-family:inherit;line-height:1.2}
 .grade button.gst{cursor:pointer}
-.grade .gnome{font-size:16px;font-weight:900;line-height:1.15;margin-bottom:6px}
+.grade .gnome{font-size:20px;font-weight:900;line-height:1.15;margin-bottom:8px}
+.grade .gos{font-size:20px;font-weight:900;letter-spacing:.5px;color:#8fb8ff;margin-bottom:6px}
+.grade .glin{font-size:15px;font-weight:800;margin:4px 0;line-height:1.25}
+.grade .glista{display:block;width:100%;text-align:left;border-radius:8px;padding:6px 8px;margin:8px 0 4px;font-size:12px;font-weight:800;border:1px dashed var(--line);background:var(--panel2);color:inherit;font-family:inherit}
+.grade button.glista{cursor:pointer}
 .grade .gtag{display:inline-block;border-radius:6px;padding:3px 7px;margin:0 4px 4px 0;font-size:12px;font-weight:800;background:var(--panel2);border:1px solid var(--line)}
 .grade .gtag.os{background:rgba(64,140,255,.18);border-color:rgba(64,140,255,.5)}
 .grade .gtag.vd{background:rgba(255,190,60,.18);border-color:rgba(255,190,60,.5)}
@@ -2390,37 +2397,39 @@ function fichaLer() {
 /* ADM: editar o cadastro de qualquer técnico */
 /* ---------- 🗓 GRADE DO MÊS: o mês inteiro como na planilha (ADM edita, coordenação vê) ---------- */
 const GR = (() => { let p = {}; try { p = JSON.parse(localStorage.getItem('bt_grade') || '{}'); } catch (e) {} return { modo: '', d: null, mes: '', carregando: false, q: '', foco: null,
-  layout: p.layout || 'evento', fin: p.fin !== false, vaga: !!p.vaga, inat: p.inat !== false, timer: null }; })();
+  layout: p.layout || 'evento', fin: p.fin !== false, vaga: !!p.vaga, inat: p.inat !== false, timer: null, cores: { setor: p.setor || {}, fase: p.fase || {}, status: p.status || {} }, prefOk: false }; })();
 const GR_SEM = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
-function grSalvarPref() { try { localStorage.setItem('bt_grade', JSON.stringify({ layout: GR.layout, fin: GR.fin, vaga: GR.vaga, inat: GR.inat })); } catch (e) {} }
+function grPrefObj() { const c = GR.cores || {}; return { layout: GR.layout, fin: GR.fin, vaga: GR.vaga, inat: GR.inat, setor: c.setor || {}, fase: c.fase || {}, status: c.status || {} }; }
+function grSalvarPref() {
+  try { localStorage.setItem('bt_grade', JSON.stringify(grPrefObj())); } catch (e) {}
+  clearTimeout(GR.tPref);   // grava no usuário (coordenador ou ADM), para valer em qualquer aparelho
+  GR.tPref = setTimeout(() => { const p = { f: 'gradepref', pref: JSON.stringify(grPrefObj()) }; if (GR.modo === 'cg') p.k = COORDG; else p.a = ADM; apiGet(p).catch(() => {}); }, 800);
+}
+function grAplicarPref(p) { if (!p) return; GR.layout = p.layout || GR.layout; GR.fin = p.fin !== false; GR.vaga = !!p.vaga; GR.inat = p.inat !== false; GR.cores = { setor: p.setor || {}, fase: p.fase || {}, status: p.status || {} }; }
+const GR_FASES = [['semop', 'SEM OPERAÇÃO', '#1aa6b7'], ['mod', 'MONT/OP/DESMONT', '#8a4b12'], ['desm', 'DESMONTAGEM e OP/DESMONT.', '#c62828'], ['ens', 'ENSAIO / TESTE', '#e8710a'], ['mont', 'MONTAGEM', '#1e7d46'], ['op', 'OPERAÇÃO', '#c9a000'], ['out', 'Outras fases', '#5b6470']];
+const GR_STATUS = [['atenc', 'ATENÇÃO', '#e3262b'], ['breve', 'EM BREVE', '#1c6dd0'], ['exec', 'EM EXECUÇÃO', '#1fbf75'], ['fin', 'EVENTO FINALIZADO', '#9e9e9e'], ['canc', 'CANCELADO', '#000000'], ['out', 'Outro status', '#6b7280']];
+function grCor(grupo, lista, k) { const c = GR.cores && GR.cores[grupo] && GR.cores[grupo][k]; return c || lista.find(x => x[0] === k)[2]; }
+function grTxtSobre(hex) { const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || ''); if (!m) return '#fff'; const l = (0.299 * parseInt(m[1], 16) + 0.587 * parseInt(m[2], 16) + 0.114 * parseInt(m[3], 16)) / 255; return l > 0.62 ? '#111' : '#fff'; }
 function grFaseCor(f) {
   const k = norm(f);
   if (!k || k === '.') return '';
-  if (/SEM OPERA/.test(k)) return '#1aa6b7';
-  if (/MONT.*OP.*DESMONT|MONT\/OP/.test(k)) return '#8a4b12';
-  if (/DESMONT/.test(k)) return '#c62828';
-  if (/ENSAIO|TESTE/.test(k)) return '#e8710a';
-  if (/MONTAGEM/.test(k)) return '#1e7d46';
-  if (/OPERA|^OP\b/.test(k)) return '#c9a000';
-  return '#5b6470';
+  const c = /SEM OPERA/.test(k) ? 'semop' : /MONT.*OP.*DESMONT|MONT\/OP/.test(k) ? 'mod' : /DESMONT/.test(k) ? 'desm' : /ENSAIO|TESTE/.test(k) ? 'ens' : /MONTAGEM/.test(k) ? 'mont' : /OPERA|^OP\b/.test(k) ? 'op' : 'out';
+  return grCor('fase', GR_FASES, c);
 }
 const GR_INA = k => k === '—' || k === '-' || k === '–' || k === 'INATIVO' || k === 'N/A';
 const GR_MARCA = k => /^NAO CONTRATAD|^INTERNET$|^OP\.? ?POSTO$|^OPERACAO (DE )?POSTO$|^A DEFINIR$/.test(k);
 function grNomes(cell) {
   return String(cell || '').split('/').map(x => x.replace(/\s+/g, ' ').trim()).filter(x => { const k = norm(x); return k && k !== '.' && !GR_INA(k) && !GR_MARCA(k) && k.indexOf('FALTA') !== 0; });
 }
-function grStatusCor(st) { const k = norm(st); return /ATENC/.test(k) ? '#e3262b' : /BREVE/.test(k) ? '#1c6dd0' : /EXECU/.test(k) ? '#1fbf75' : /FINALIZ|REALIZ/.test(k) ? '#9e9e9e' : /CANCEL/.test(k) ? '#000' : '#6b7280'; }
-function grStatusTxt(st) { const k = norm(st); return /EXECU/.test(k) ? '#04150d' : /CANCEL/.test(k) ? '#ff6b6b' : '#fff'; }
+function grStatusCat(st) { const k = norm(st); return /ATENC/.test(k) ? 'atenc' : /BREVE/.test(k) ? 'breve' : /EXECU/.test(k) ? 'exec' : /FINALIZ|REALIZ/.test(k) ? 'fin' : /CANCEL/.test(k) ? 'canc' : 'out'; }
+function grStatusCor(st) { return grCor('status', GR_STATUS, grStatusCat(st)); }
+function grStatusTxt(st) { const c = grStatusCat(st), cor = grStatusCor(st); if (c === 'canc' && !(GR.cores && GR.cores.status && GR.cores.status.canc)) return '#ff6b6b'; return grTxtSobre(cor); }
 /* setores: cada função ganha a cor do seu setor */
 const GR_SETORES = [['coord', 'Coordenação', '#8e5cff'], ['video', 'Vídeo', '#2f80ed'], ['audio', 'Áudio', '#f2994a'], ['luz', 'Luz', '#e2b714'], ['apoio', 'Apoio / montagem', '#8d6e63']];
 function grSetor(role) {
   const k = norm(role);
-  if (/COORDENA/.test(k)) return GR_SETORES[0];
-  if (/TECNICO AV|AUDIO E VIDEO/.test(k)) return GR_SETORES[2];
-  if (/VIDEO|PPT|RESOLUME|PROCESSAMENTO|VMIX|LED|ZOOM|TEAMS|MEET|MEDIA DESK|COMPUTADOR|CAMERA|TELAO|PROJE/.test(k)) return GR_SETORES[1];
-  if (/SOM|AUDIO|MICROFON|ROADIE/.test(k)) return GR_SETORES[2];
-  if (/LUZ|ILUMINA/.test(k)) return GR_SETORES[3];
-  return GR_SETORES[4];
+  const i = /COORDENA/.test(k) ? 0 : /TECNICO AV|AUDIO E VIDEO/.test(k) ? 2 : /VIDEO|PPT|RESOLUME|PROCESSAMENTO|VMIX|LED|ZOOM|TEAMS|MEET|MEDIA DESK|COMPUTADOR|CAMERA|TELAO|PROJE/.test(k) ? 1 : /SOM|AUDIO|MICROFON|ROADIE/.test(k) ? 2 : /LUZ|ILUMINA/.test(k) ? 3 : 4;
+  const x = GR_SETORES[i]; return [x[0], x[1], grCor('setor', GR_SETORES, x[0])];
 }
 async function gradeIniciar(modo) {
   GR.modo = modo;
@@ -2435,6 +2444,7 @@ async function gradeCarregar(mes) {
     if (GR.modo === 'cg') p.k = COORDG; else p.a = ADM;
     const d = await apiGet(p);
     if (d.erro) throw new Error(d.erro);
+    if (!GR.prefOk) { GR.prefOk = true; if (d.pref) { grAplicarPref(d.pref); try { localStorage.setItem('bt_grade', JSON.stringify(grPrefObj())); } catch (e) {} } }
     GR.d = d; GR.mes = d.aba; GR.t = Date.now();
   } catch (e) { const b = document.getElementById('gradeBox'); if (b && !GR.d) b.innerHTML = `<div class="card msg-err">⚠ ${esc(e.message || e)}</div>`; else avisar('⚠ ' + (e.message || e)); }
   GR.carregando = false;
@@ -2463,11 +2473,12 @@ function grLayoutEvento(evs) {
     const stSty = `background:${grStatusCor(e.status)};color:${grStatusTxt(e.status)}`;
     const info = (ed ? `<button class="gst" style="${stSty}" onclick="grStatus(${i})" title="Mudar status">${esc(e.status || '—')} ▾</button>` : `<span class="gst" style="${stSty}">${esc(e.status || '—')}</span>`) + `
       <div class="gnome">${esc(e.nome)}</div>
-      <div>${e.os ? `<span class="gtag os">${esc(e.os)}</span>` : ''}${e.vendedor ? `<span class="gtag vd" title="Vendedor">${esc(e.vendedor)}</span>` : ''}</div>
-      ${e.local ? `<span class="gtag lc">📍 ${esc(e.local)}</span>` : ''}
-      <div style="font-size:12px;font-weight:700;margin-top:2px">📅 ${esc(e.start)}${e.end && e.end !== e.start ? ' → ' + esc(e.end) : ''}</div>
-      ${e.lista ? `<div class="muted" style="font-size:11px;margin-top:2px">${esc(e.lista)}</div>` : ''}
-      ${e.faltando ? `<div style="color:var(--red);font-weight:900;font-size:13px;margin-top:5px">⚠ ${e.faltando} vaga(s)</div>` : '<div style="color:var(--ok);font-weight:800;font-size:13px;margin-top:5px">✓ completo</div>'}`;
+      ${e.os ? `<div class="gos">${esc(e.os)}</div>` : ''}
+      ${e.vendedor ? `<span class="gtag vd" title="Vendedor" style="font-size:11px">${esc(e.vendedor)}</span>` : ''}
+      ${e.local ? `<div class="glin">📍 ${esc(e.local)}</div>` : ''}
+      <div class="glin">📅 ${esc(e.start)}${e.end && e.end !== e.start ? ' → ' + esc(e.end) : ''}</div>
+      ${ed ? `<button class="glista" onclick="grLista(${i})" title="Mudar a lista">📝 ${esc(e.lista || 'definir lista')} ▾</button>` : (e.lista ? `<span class="glista">📝 ${esc(e.lista)}</span>` : '')}
+      ${e.faltando ? `<div style="color:var(--red);font-weight:900;font-size:17px;margin-top:8px">⚠ ${e.faltando} vaga(s)</div>` : '<div style="color:var(--ok);font-weight:800;font-size:15px;margin-top:8px">✓ completo</div>'}`;
     h += `<tr class="evtop oprow"><td class="fx1" rowspan="${roles.length + 1}" style="vertical-align:top;padding:8px">${info}</td><td class="fx2">OPERAÇÃO${ed ? ' ✎' : ''}</td>${Array.from({ length: D.nDias }, (_, d) => { const f = e.phases[d]; const c = grFaseCor(f); return `<td class="${D.hoje === d + 1 ? 'hoje' : ''}${ed ? ' ed' : ''}" ${ed ? `onclick="grFase(${i},${d + 1})" title="Mudar a operação do dia ${d + 1}"` : ''}>${c ? `<span class="fase" style="background:${c}" title="${esc(f)}">${esc(f)}</span>` : (ed ? '<span class="muted" style="font-size:10px">＋</span>' : '')}</td>`; }).join('')}</tr>`;
     let sxAnt = '', sxN = 0;
     roles.forEach(({ r, j }) => {
@@ -2554,15 +2565,30 @@ function gradeDraw() {
         ${D.editar && GR.layout === 'evento' ? ' · toque numa célula para escalar ou tirar alguém, na OPERAÇÃO para mudar a fase e no status para trocá-lo' : ''}${!D.editar ? ' · só visualização' : ''}</div>
       ${foco ? `<div style="margin-top:8px"><button class="btn" onclick="GR.foco=null;gradeDraw()">← Ver todos os eventos</button> <b>${esc(foco.nome)}</b></div>` : ''}
     </div>
+    <div class="gnav"><button class="btn" onclick="grIrDia(1)">⏮ Dia 1</button><button class="btn" onclick="grIrDia(-7,true)">◀ 7 dias</button>
+      <button class="btn pri" onclick="grIrDia(GR.d.foco||GR.d.hoje||1)">📍 ${D.hoje ? 'Hoje / próximo evento' : 'Primeiro evento'}${D.foco ? ' (dia ' + D.foco + ')' : ''}</button>
+      <button class="btn" onclick="grIrDia(7,true)">7 dias ▶</button>
+      <select id="grDia" style="margin:0;width:auto;padding:6px 8px;font-size:12px"><option value="">Ir para o dia…</option>${Array.from({ length: D.nDias }, (_, x) => `<option value="${x + 1}">${x + 1} (${GR_SEM[D.sem[x]]})</option>`).join('')}</select>
+      <button class="btn" onclick="grCoresAbrir()" style="margin-left:auto">🎨 Cores</button></div>
+    <div class="grade-top"><div></div></div>
     <div class="grade-wrap">${GR.layout === 'tecnico' ? grLayoutTecnico(evs) : GR.layout === 'timeline' ? grLayoutTimeline(evs) : grLayoutEvento(evs)}</div>
     <div class="muted" style="font-size:11px;margin:8px 2px;display:flex;gap:12px;flex-wrap:wrap">
       <span><b style="color:var(--red)">＋ / vaga</b> = dia de atividade sem ninguém</span><span><b>—</b> = função inativa no dia</span><span style="color:var(--red)"><b>FALTA</b></span><span><i>NÃO CONTRATADO / INTERNET / OP. POSTO</i> = fora do anticonflito</span><span style="background:rgba(255,91,95,.28);padding:0 4px;border-radius:4px">conflito</span></div>
-    <div class="muted" style="font-size:11px;margin:0 2px 8px;display:flex;gap:12px;flex-wrap:wrap">${GR.layout === 'evento' ? '<b>Setores:</b>' + GR_SETORES.map(x => `<span class="gleg"><i style="background:${x[2]}"></i>${x[1]}</span>`).join('') : '<b>Operação:</b>' + ['MONTAGEM', 'ENSAIO/TESTE', 'OPERAÇÃO', 'OP / DESMONTAGEM', 'MONT/OP/DESMONT', 'SEM OPERAÇÃO'].map(f => `<span class="gleg"><i style="background:${grFaseCor(f)}"></i>${f}</span>`).join('') + (GR.layout === 'timeline' ? '<span>· faixa vermelha embaixo = vaga aberta · toque na barra para ver a grade do evento</span>' : '')}</div>`;
+    <div class="muted" style="font-size:11px;margin:0 2px 8px;display:flex;gap:12px;flex-wrap:wrap">${GR.layout === 'evento' ? '<b>Setores:</b>' + GR_SETORES.map(x => `<span class="gleg"><i style="background:${grCor('setor', GR_SETORES, x[0])}"></i>${x[1]}</span>`).join('') : '<b>Operação:</b>' + ['MONTAGEM', 'ENSAIO/TESTE', 'OPERAÇÃO', 'OP / DESMONTAGEM', 'MONT/OP/DESMONT', 'SEM OPERAÇÃO'].map(f => `<span class="gleg"><i style="background:${grFaseCor(f)}"></i>${f}</span>`).join('') + (GR.layout === 'timeline' ? '<span>· faixa vermelha embaixo = vaga aberta · toque na barra para ver a grade do evento</span>' : '')}</div>`;
   const nw = box.querySelector('.grade-wrap');
   if (nw) {
     if (sl != null) { nw.scrollLeft = sl; nw.scrollTop = st; }
-    else if (D.hoje) { const th = nw.querySelectorAll('thead th')[D.hoje + 1]; if (th) nw.scrollLeft = Math.max(0, th.offsetLeft - 360); }
+    else if (D.foco || D.hoje) grIrDia(D.foco || D.hoje);
+    // barra de rolagem também em cima, ligada à de baixo
+    const top = box.querySelector('.grade-top'), tb = nw.querySelector('table');
+    if (top && tb) {
+      top.firstElementChild.style.width = tb.scrollWidth + 'px'; top.scrollLeft = nw.scrollLeft;
+      let trava = false;
+      top.onscroll = () => { if (trava) { trava = false; return; } trava = true; nw.scrollLeft = top.scrollLeft; };
+      nw.onscroll = () => { if (trava) { trava = false; return; } trava = true; top.scrollLeft = nw.scrollLeft; };
+    }
   }
+  document.getElementById('grDia').onchange = ev => { if (ev.target.value) grIrDia(+ev.target.value); ev.target.value = ''; };
   document.getElementById('grMes').onchange = ev => { GR.foco = null; GR.d = Object.assign({}, D, { aba: ev.target.value }); gradeCarregar(ev.target.value); };
   const q = document.getElementById('grQ'); q.oninput = () => { GR.q = q.value; const p = q.selectionStart; gradeDraw(); const n = document.getElementById('grQ'); n.focus(); n.setSelectionRange(p, p); };
   document.getElementById('grFin').onchange = ev => { GR.fin = ev.target.checked; grSalvarPref(); gradeDraw(); };
@@ -2570,6 +2596,57 @@ function gradeDraw() {
   const ia = document.getElementById('grInat'); if (ia) ia.onchange = ev => { GR.inat = ev.target.checked; grSalvarPref(); gradeDraw(); };
   if (GR.timer) clearInterval(GR.timer);
   GR.timer = setInterval(() => { if (!document.getElementById('gradeBox')) { clearInterval(GR.timer); GR.timer = null; return; } if (!document.hidden && !document.getElementById('grEdit') && document.activeElement?.id !== 'grQ') gradeCarregar(); }, 90000);
+}
+/* rola a grade até o dia (ele vira a 1ª coluna depois de Evento/Função); rel = andar N dias */
+function grIrDia(dia, rel) {
+  const nw = document.querySelector('#gradeBox .grade-wrap'); if (!nw) return;
+  const ths = nw.querySelectorAll('thead th'), fixo = (ths[0] ? ths[0].offsetWidth : 0) + (ths[1] ? ths[1].offsetWidth : 0);
+  if (rel) { let atual = 1; for (let x = 2; x < ths.length; x++) { if (ths[x].offsetLeft - fixo >= nw.scrollLeft - 2) { atual = x - 1; break; } } dia = atual + dia; }
+  dia = Math.max(1, Math.min(GR.d.nDias, dia));
+  const th = ths[dia + 1]; if (!th) return;
+  nw.scrollTo({ left: Math.max(0, th.offsetLeft - fixo), behavior: rel ? 'smooth' : 'auto' });
+}
+/* 🎨 cores do próprio usuário (gravadas no cadastro dele) */
+function grCoresAbrir() {
+  const old = document.getElementById('grEdit'); if (old) old.remove();
+  const div = document.createElement('div'); div.id = 'grEdit';
+  div.style.cssText = 'position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px;overflow:auto';
+  const bloco = (tit, grupo, lista) => `<div style="margin-top:12px"><b style="font-size:13px">${tit}</b><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;margin-top:6px">${lista.map(x => `<label style="display:flex;gap:8px;align-items:center;font-size:12px;margin:0"><input type="color" data-g="${grupo}" data-k="${x[0]}" value="${grCor(grupo, lista, x[0])}" style="width:38px;height:28px;padding:0;margin:0;border:0;background:none"> ${x[1]}</label>`).join('')}</div></div>`;
+  div.innerHTML = `<div class="card" style="width:min(520px,100%);margin:auto">
+    <h3 style="margin:0 0 2px;font-size:16px">🎨 Cores da grade</h3>
+    <div class="muted" style="font-size:12px">Valem só para você e ficam gravadas no seu acesso (em qualquer aparelho). Não mudam a planilha.</div>
+    ${bloco('Setores (funções)', 'setor', GR_SETORES)}${bloco('Status do evento', 'status', GR_STATUS)}${bloco('Operação (fases)', 'fase', GR_FASES)}
+    <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button class="btn" id="grCorPad" style="flex:1;justify-content:center">↺ Cores padrão</button><button class="btn" style="flex:1;justify-content:center" onclick="document.getElementById('grEdit').remove()">Fechar</button><button class="btn pri" id="grCorOk" style="flex:1;justify-content:center">Salvar</button></div></div>`;
+  document.body.appendChild(div);
+  div.onclick = ev => { if (ev.target === div) div.remove(); };
+  document.getElementById('grCorPad').onclick = () => { GR.cores = { setor: {}, fase: {}, status: {} }; grSalvarPref(); div.remove(); gradeDraw(); avisar('Cores padrão'); };
+  document.getElementById('grCorOk').onclick = () => {
+    const c = { setor: {}, fase: {}, status: {} }, pad = { setor: GR_SETORES, fase: GR_FASES, status: GR_STATUS };
+    div.querySelectorAll('input[type=color]').forEach(inp => { const d = pad[inp.dataset.g].find(x => x[0] === inp.dataset.k)[2]; if (inp.value.toLowerCase() !== d.toLowerCase()) c[inp.dataset.g][inp.dataset.k] = inp.value; });
+    GR.cores = c; grSalvarPref(); div.remove(); gradeDraw(); avisar('✅ Cores salvas no seu acesso');
+  };
+}
+/* ADM: muda a lista do evento */
+function grLista(i) {
+  const D = GR.d, e = D.eventos[i];
+  const old = document.getElementById('grEdit'); if (old) old.remove();
+  const div = document.createElement('div'); div.id = 'grEdit';
+  div.style.cssText = 'position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px';
+  const ops = D.listaOpc && D.listaOpc.length ? D.listaOpc : ['LISTA FEITA', 'LISTA DO POSTO', 'LISTA  A FAZER', 'LISTA ADICIONADA EM OSE'];
+  div.innerHTML = `<div class="card" style="width:min(380px,100%);margin:0"><h3 style="margin:0 0 2px;font-size:16px">📝 Lista do evento</h3>
+    <div class="muted" style="font-size:12px">${esc(e.nome)} · o status acompanha (A FAZER deixa em ATENÇÃO)</div>
+    <div style="display:grid;gap:6px;margin-top:12px">${ops.map(o => `<button class="btn" data-l="${esc(o)}" style="justify-content:center;font-weight:800;${norm(o) === norm(e.lista) ? 'outline:3px solid var(--accent)' : ''}">${esc(o.replace(/\s+/g, ' '))}</button>`).join('')}</div>
+    <div id="grMsg"></div>
+    <button class="btn" style="width:100%;justify-content:center;margin-top:10px" onclick="document.getElementById('grEdit').remove()">Fechar</button></div>`;
+  document.body.appendChild(div);
+  div.onclick = ev => { if (ev.target === div) div.remove(); };
+  div.querySelectorAll('button[data-l]').forEach(b => b.onclick = async () => {
+    try {
+      const res = await admPost({ acao: 'adm_grade_lista', aba: D.aba, row: e.row, evNome: e.nome, lista: b.dataset.l });
+      if (res.erro) throw new Error(res.erro);
+      div.remove(); avisar('✅ ' + b.dataset.l.replace(/\s+/g, ' ')); await gradeCarregar();
+    } catch (err) { document.getElementById('grMsg').innerHTML = `<div class="msg-err">⚠ ${esc(err.message || err)}</div>`; }
+  });
 }
 /* ADM: escalar / tirar pela grade */
 function grEditar(i, j, dia) {
