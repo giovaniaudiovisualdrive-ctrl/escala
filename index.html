@@ -29,6 +29,24 @@ h1{margin:0;font-size:20px}.sub{color:var(--muted);font-size:12px;display:flex;a
 .next h2{margin:6px 0 4px;font-size:22px}
 .muted{color:var(--muted)}.dim{color:var(--dim)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.grade-wrap{position:relative;left:50%;transform:translateX(-50%);width:calc(100vw - 20px);max-height:78vh;overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.grade{border-collapse:separate;border-spacing:0;font-size:11px;min-width:100%}
+.grade th,.grade td{overflow-wrap:anywhere;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:3px 5px;text-align:center;vertical-align:middle;min-width:86px;max-width:150px;line-height:1.25}
+.grade thead th{position:sticky;top:0;z-index:3;background:var(--panel2);font-weight:700}
+.grade .fx1{position:sticky;left:0;z-index:2;background:var(--panel);min-width:150px;max-width:150px;text-align:left}
+.grade .fx2{position:sticky;left:150px;z-index:2;background:var(--panel2);min-width:112px;max-width:112px;font-weight:700;font-size:10px}
+.grade thead .fx1,.grade thead .fx2{z-index:4}
+.grade .hoje{box-shadow:inset 2px 0 0 var(--accent),inset -2px 0 0 var(--accent)}
+.grade td.vaga{background:rgba(255,91,95,.16);color:var(--red);font-weight:700;cursor:default}
+.grade td.ina{color:var(--dim)}
+.grade td.marca{color:var(--muted);font-style:italic}
+.grade td.falta{color:var(--red);font-weight:800}
+.grade td.conf{background:rgba(255,91,95,.28);font-weight:700}
+.grade td.ed{cursor:pointer}.grade td.ed:hover{outline:2px solid var(--accent);outline-offset:-2px}
+.grade tr.evtop td,.grade tr.evtop th{border-top:3px solid var(--line)}
+.grade .fase{display:block;border-radius:5px;padding:2px 4px;font-size:9.5px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grade .bar{display:block;border-radius:6px;padding:4px 3px;font-size:10px;font-weight:700;color:#fff;cursor:pointer}
+.gseg{display:flex;flex-wrap:wrap;gap:6px}.gseg .btn{padding:7px 10px;font-size:13px}
 .chip{background:var(--line);border-radius:7px;padding:3px 8px;font-size:12px;font-weight:600}
 .calhd{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
 .calhd b{font-size:17px}
@@ -1248,7 +1266,7 @@ function exclusoesHtml() {
         ${x.restaurado ? '' : `<button class="btn" onclick="exRestaurar('${esc(x.id)}')">↩ Restaurar</button>`}<button class="btn" title="Apagar de vez" onclick="exApagar('${esc(x.id)}')">✕</button></div>`)
         .filter((h, i, a) => a.indexOf(h) === i).join('') : '<div class="muted">A Lixeira está vazia.</div>'}</div>`;
 }
-const AD = { tab: ['reg', 'links', 'chat', 'escala', 'coordg', 'conv', 'fech', 'exc', 'regra'].includes(new URLSearchParams(location.search).get('tab')) ? new URLSearchParams(location.search).get('tab') : 'reg', ev: '', q: '', d: null };
+const AD = { tab: ['reg', 'links', 'chat', 'grade', 'escala', 'coordg', 'conv', 'fech', 'exc', 'regra'].includes(new URLSearchParams(location.search).get('tab')) ? new URLSearchParams(location.search).get('tab') : 'reg', ev: '', q: '', d: null };
 function copiar(t) {
   if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(() => avisar('📋 Copiado.'), () => prompt('Copie:', t));
   else prompt('Copie:', t);
@@ -1646,7 +1664,7 @@ function admDraw() {
   const D = AD.d, app = document.getElementById('app');
   const nChat = AD.chat ? AD.chat.naoLidas : 0;
   const nCont = (D.contestacoes || []).filter(c => c.status === 'ABERTA' || c.status === 'EM ANÁLISE').length;
-  const tabs = [['reg', 'Registros'], ['links', 'Links de check-in'], ['chat', '💬 Atendimento' + (nChat ? ` (${nChat})` : '')], ['escala', 'Escala'], ['coordg', '🧾 Cadastro'], ['acessos', '🔐 Acessos'], ['cont', '💰 Contestações' + (nCont ? ` (${nCont})` : '')], ['conv', '📣 Convocação'], ['fech', '🧾 Fechamento'], ['exc', '🗑 Exclusões'], ['regra', '⚙ Configurações']];
+  const tabs = [['reg', 'Registros'], ['links', 'Links de check-in'], ['chat', '💬 Atendimento' + (nChat ? ` (${nChat})` : '')], ['grade', '🗓 Grade do mês'], ['escala', 'Escala'], ['coordg', '🧾 Cadastro'], ['acessos', '🔐 Acessos'], ['cont', '💰 Contestações' + (nCont ? ` (${nCont})` : '')], ['conv', '📣 Convocação'], ['fech', '🧾 Fechamento'], ['exc', '🗑 Exclusões'], ['regra', '⚙ Configurações']];
   let body = '';
   if (AD.tab === 'chat') {
     const C = AD.chat || { conversas: [], msgs: [], ativo: true };
@@ -1812,6 +1830,8 @@ function admDraw() {
     body = fechAdmHtml();
   } else if (AD.tab === 'conv') {
     body = convHtml();
+  } else if (AD.tab === 'grade') {
+    body = '<div id="gradeBox"></div>';
   } else if (AD.tab === 'escala') {
     window.AES = D.eventos;
     const db = (i, ini, fim, t) => `<button class="btn" style="padding:7px 10px;font-size:12px" onclick="admEvDias(${i},${ini},${fim})">${t}</button>`;
@@ -1848,6 +1868,7 @@ function admDraw() {
     ${nCont && AD.tab !== 'cont' ? `<div class="card" style="border-color:var(--amber);cursor:pointer;padding:12px 16px" onclick="AD.tab='cont';admDraw()"><b>💰 ${nCont} ${nCont > 1 ? 'contestações' : 'contestação'} de diárias aguardando resposta</b> <span class="muted" style="font-size:12px">· toque para ver</span></div>` : ''}
     <div class="tabs" style="flex-wrap:wrap">${tabs.map(([k, l]) => `<button class="btn ${AD.tab === k ? 'on' : ''}" onclick="AD.tab='${k}';${k === 'conv' ? 'CVS.d=null;' : ''}admDraw()">${l}</button>`).join('')}</div>${body}
     <div class="foot">Acesso só aos horários. Para mudar a escala, fale com a coordenação.</div>`;
+  if (AD.tab === 'grade') gradeIniciar('adm');
   if (AD.tab === 'reg') {
     document.getElementById('fEv').onchange = e => { AD.ev = e.target.value; admDraw(); };
     const fq = document.getElementById('fQ'); fq.oninput = () => { AD.q = fq.value; const p = fq.selectionStart; admDraw(); const n = document.getElementById('fQ'); n.focus(); n.setSelectionRange(p, p); };
@@ -2351,8 +2372,210 @@ function fichaLer() {
   return o;
 }
 /* ADM: editar o cadastro de qualquer técnico */
+/* ---------- 🗓 GRADE DO MÊS: o mês inteiro como na planilha (ADM edita, coordenação vê) ---------- */
+const GR = (() => { let p = {}; try { p = JSON.parse(localStorage.getItem('bt_grade') || '{}'); } catch (e) {} return { modo: '', d: null, mes: '', carregando: false, q: '', foco: null,
+  layout: p.layout || 'evento', fin: p.fin !== false, vaga: !!p.vaga, inat: p.inat !== false, timer: null }; })();
+const GR_SEM = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+function grSalvarPref() { try { localStorage.setItem('bt_grade', JSON.stringify({ layout: GR.layout, fin: GR.fin, vaga: GR.vaga, inat: GR.inat })); } catch (e) {} }
+function grFaseCor(f) {
+  const k = norm(f);
+  if (!k || k === '.') return '';
+  if (/SEM OPERA/.test(k)) return '#1aa6b7';
+  if (/MONT.*OP.*DESMONT|MONT\/OP/.test(k)) return '#8a4b12';
+  if (/DESMONT/.test(k)) return '#c62828';
+  if (/ENSAIO|TESTE/.test(k)) return '#e8710a';
+  if (/MONTAGEM/.test(k)) return '#1e7d46';
+  if (/OPERA|^OP\b/.test(k)) return '#c9a000';
+  return '#5b6470';
+}
+const GR_INA = k => k === '—' || k === '-' || k === '–' || k === 'INATIVO' || k === 'N/A';
+const GR_MARCA = k => /^NAO CONTRATAD|^INTERNET$|^OP\.? ?POSTO$|^OPERACAO (DE )?POSTO$|^A DEFINIR$/.test(k);
+function grNomes(cell) {
+  return String(cell || '').split('/').map(x => x.replace(/\s+/g, ' ').trim()).filter(x => { const k = norm(x); return k && k !== '.' && !GR_INA(k) && !GR_MARCA(k) && k.indexOf('FALTA') !== 0; });
+}
+function grStatusCor(st) { const k = norm(st); return /ATENC/.test(k) ? '#e3262b' : /BREVE/.test(k) ? '#1c6dd0' : /EXECU/.test(k) ? '#1e9e57' : /CANCEL/.test(k) ? '#111' : '#6b7280'; }
+async function gradeIniciar(modo) {
+  GR.modo = modo;
+  const box = document.getElementById('gradeBox'); if (!box) return;
+  if (GR.d) gradeDraw(); else box.innerHTML = '<div class="card muted">Carregando a grade do mês…</div>';
+  if (!GR.d || Date.now() - (GR.t || 0) > 60000) await gradeCarregar();
+}
+async function gradeCarregar(mes) {
+  if (GR.carregando) return; GR.carregando = true;
+  try {
+    const p = { f: 'grade', mes: mes || GR.mes || '' };
+    if (GR.modo === 'cg') p.k = COORDG; else p.a = ADM;
+    const d = await apiGet(p);
+    if (d.erro) throw new Error(d.erro);
+    GR.d = d; GR.mes = d.aba; GR.t = Date.now();
+  } catch (e) { const b = document.getElementById('gradeBox'); if (b && !GR.d) b.innerHTML = `<div class="card msg-err">⚠ ${esc(e.message || e)}</div>`; else avisar('⚠ ' + (e.message || e)); }
+  GR.carregando = false;
+  gradeDraw();
+}
+function grEventos() {
+  const D = GR.d, q = norm(GR.q);
+  return D.eventos.filter(e => {
+    if (GR.foco != null && GR.layout === 'evento') return e.row === GR.foco;
+    if (GR.fin && /FINALIZ|CANCEL/.test(norm(e.status))) return false;
+    if (GR.vaga && !e.faltando) return false;
+    if (q && !norm([e.nome, e.os, e.local, e.vendedor].join(' ')).includes(q) && !e.roles.some(r => r.cells.some(c => norm(c).includes(q)))) return false;
+    return true;
+  });
+}
+function grCabecalho(extra1, extra2) {
+  const D = GR.d;
+  return `<thead><tr><th class="fx1">${extra1}</th><th class="fx2">${extra2}</th>${Array.from({ length: D.nDias }, (_, i) => `<th class="${D.hoje === i + 1 ? 'hoje' : ''}" style="${[0, 6].includes(D.sem[i]) ? 'color:var(--amber)' : ''}">${i + 1}<div style="font-weight:600;font-size:9px;opacity:.8">${GR_SEM[D.sem[i]]}</div></th>`).join('')}</tr></thead>`;
+}
+function grLayoutEvento(evs) {
+  const D = GR.d, ed = D.editar;
+  let h = '';
+  evs.forEach(e => {
+    const i = D.eventos.indexOf(e);
+    const roles = e.roles.map((r, j) => ({ r, j })).filter(({ r }) => !GR.inat || e.ativos.some(d => !GR_INA(norm(r.cells[d - 1]))) || r.cells.some(c => grNomes(c).length));
+    const info = `<span class="fase" style="background:${grStatusCor(e.status)};margin-bottom:4px">${esc(e.status || '—')}</span>
+      <b style="font-size:12px">${esc(e.nome)}</b><div class="muted" style="font-size:10px">${esc(e.start)}${e.end && e.end !== e.start ? ' → ' + esc(e.end) : ''}</div>
+      <div class="muted" style="font-size:10px">${esc([e.os, e.vendedor, e.local].filter(Boolean).join(' · '))}</div>
+      <div style="font-size:10px;margin-top:3px">${esc(e.lista || '')}</div>
+      ${e.faltando ? `<div style="color:var(--red);font-weight:800;font-size:11px;margin-top:3px">⚠ ${e.faltando} vaga(s)</div>` : '<div style="color:var(--ok);font-weight:700;font-size:11px;margin-top:3px">✓ completo</div>'}`;
+    h += `<tr class="evtop"><td class="fx1" rowspan="${roles.length + 1}" style="vertical-align:top">${info}</td><td class="fx2">OPERAÇÃO</td>${Array.from({ length: D.nDias }, (_, d) => { const f = e.phases[d]; const c = grFaseCor(f); return `<td class="${D.hoje === d + 1 ? 'hoje' : ''}">${c ? `<span class="fase" style="background:${c}" title="${esc(f)}">${esc(f)}</span>` : ''}</td>`; }).join('')}</tr>`;
+    roles.forEach(({ r, j }) => {
+      h += `<tr><td class="fx2">${esc(r.role)}</td>${r.cells.map((c, d) => {
+        const k = norm(c), ativo = e.ativos.includes(d + 1), dia = d + 1;
+        let cls = '', txt = '';
+        if (!c) { if (ativo) { cls = 'vaga'; txt = ed ? '＋' : 'vaga'; } }
+        else if (GR_INA(k)) { cls = 'ina'; txt = '—'; }
+        else if (k.indexOf('FALTA') === 0 && !grNomes(c).length) { cls = 'falta'; txt = 'FALTA'; }
+        else if (GR_MARCA(k)) { cls = 'marca'; txt = esc(c); }
+        else { txt = c.split('/').map(x => esc(x.trim())).filter(Boolean).join('<br>'); if (D.conflitos.some(x => x.day === dia && grNomes(c).some(n => norm(n) === norm(x.nome)))) cls = 'conf'; }
+        if (D.hoje === dia) cls += ' hoje';
+        if (ed) cls += ' ed';
+        return `<td class="${cls}" ${ed ? `onclick="grEditar(${i},${j},${dia})"` : ''}>${txt}</td>`;
+      }).join('')}</tr>`;
+    });
+  });
+  return `<table class="grade">${grCabecalho('Evento', 'Função')}<tbody>${h}</tbody></table>`;
+}
+function grLayoutTecnico(evs) {
+  const D = GR.d, pes = {}, vagasDia = Array(D.nDias).fill(0);
+  evs.forEach(e => e.roles.forEach(r => r.cells.forEach((c, d) => {
+    if (!c && e.ativos.includes(d + 1)) vagasDia[d]++;
+    grNomes(c).forEach(n => { const k = norm(n); const p = pes[k] = pes[k] || { nome: n, dias: {}, tot: 0 }; (p.dias[d] = p.dias[d] || []).push({ ev: e.nome, role: r.role }); });
+  })));
+  const q = norm(GR.q);
+  const lista = Object.values(pes).filter(p => !q || norm(p.nome).includes(q) || Object.values(p.dias).some(a => a.some(x => norm(x.ev).includes(q))))
+    .map(p => (p.tot = Object.keys(p.dias).length, p)).sort((a, b) => b.tot - a.tot || a.nome.localeCompare(b.nome));
+  let h = `<tr class="evtop"><td class="fx1"><b style="color:var(--red)">⚠ Vagas abertas</b></td><td class="fx2">no dia</td>${vagasDia.map((n, d) => `<td class="${n ? 'vaga' : ''} ${D.hoje === d + 1 ? 'hoje' : ''}">${n || ''}</td>`).join('')}</tr>`;
+  lista.forEach(p => {
+    h += `<tr><td class="fx1"><b>${esc(p.nome)}</b></td><td class="fx2">${p.tot} dia(s)</td>${Array.from({ length: D.nDias }, (_, d) => {
+      const a = p.dias[d] || [], conf = new Set(a.map(x => x.ev)).size > 1;
+      return `<td class="${conf ? 'conf' : ''} ${D.hoje === d + 1 ? 'hoje' : ''}" title="${esc(a.map(x => x.ev + ' · ' + x.role).join('\n'))}">${a.map(x => `<div><b>${esc(x.ev)}</b><div class="muted" style="font-size:9px">${esc(x.role)}</div></div>`).join('')}</td>`;
+    }).join('')}</tr>`;
+  });
+  if (!lista.length) h += `<tr><td class="fx1 muted" colspan="2">Ninguém escalado.</td></tr>`;
+  return `<table class="grade">${grCabecalho('Técnico', 'Dias')}<tbody>${h}</tbody></table>`;
+}
+function grLayoutTimeline(evs) {
+  const D = GR.d;
+  let h = '';
+  evs.forEach(e => {
+    const pessoasDia = d => new Set(e.roles.flatMap(r => grNomes(r.cells[d]).map(norm))).size;
+    const vagasDia = d => e.roles.filter(r => !r.cells[d]).length;
+    h += `<tr><td class="fx1" style="cursor:pointer" onclick="GR.layout='evento';GR.foco=${e.row};gradeDraw()"><span class="fase" style="background:${grStatusCor(e.status)};margin-bottom:3px">${esc(e.status || '—')}</span><b>${esc(e.nome)}</b><div class="muted" style="font-size:10px">${esc([e.os, e.local].filter(Boolean).join(' · '))}</div></td>
+      <td class="fx2">${e.faltando ? `<span style="color:var(--red)">⚠ ${e.faltando}</span>` : '<span style="color:var(--ok)">✓</span>'}</td>${Array.from({ length: D.nDias }, (_, d) => {
+        const f = e.phases[d], c = grFaseCor(f), at = e.ativos.includes(d + 1);
+        if (!at) return `<td class="${D.hoje === d + 1 ? 'hoje' : ''}"></td>`;
+        const n = pessoasDia(d), v = vagasDia(d);
+        return `<td class="${D.hoje === d + 1 ? 'hoje' : ''}"><span class="bar" style="background:${c || '#5b6470'}" title="${esc(f)}" onclick="GR.layout='evento';GR.foco=${e.row};gradeDraw()">${esc((f || '').slice(0, 12))}<div style="font-weight:600">👥 ${n}${v ? ` · ⚠ ${v}` : ''}</div></span></td>`;
+      }).join('')}</tr>`;
+  });
+  return `<table class="grade">${grCabecalho('Evento', 'Vagas')}<tbody>${h || '<tr><td class="fx1 muted" colspan="2">Nenhum evento.</td></tr>'}</tbody></table>`;
+}
+function gradeDraw() {
+  const box = document.getElementById('gradeBox'); if (!box || !GR.d) return;
+  const D = GR.d, w = box.querySelector('.grade-wrap'), sl = w ? w.scrollLeft : null, st = w ? w.scrollTop : null;
+  const evs = grEventos(), foco = GR.foco != null && GR.layout === 'evento' ? D.eventos.find(e => e.row === GR.foco) : null;
+  const totVagas = evs.reduce((s, e) => s + e.faltando, 0);
+  const L = [['evento', '📋 Grade por evento'], ['tecnico', '👤 Por técnico'], ['timeline', '📈 Linha do tempo']];
+  box.innerHTML = `<div class="card" style="padding:12px">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <select id="grMes" style="margin:0;max-width:300px">${D.abas.map(a => `<option ${a === D.aba ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>
+        <div class="gseg">${L.map(([k, l]) => `<button class="btn ${GR.layout === k ? 'on' : ''}" onclick="GR.layout='${k}';GR.foco=null;grSalvarPref();gradeDraw()">${l}</button>`).join('')}</div>
+        <button class="btn" onclick="gradeCarregar()" title="Atualizar">↻</button>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
+        <input id="grQ" placeholder="Buscar evento, OS, local ou técnico…" value="${esc(GR.q)}" style="margin:0;flex:1;min-width:200px">
+        <label style="display:flex;gap:5px;align-items:center;font-size:12px;margin:0"><input type="checkbox" id="grFin" ${GR.fin ? 'checked' : ''} style="width:auto;margin:0"> Esconder finalizados</label>
+        <label style="display:flex;gap:5px;align-items:center;font-size:12px;margin:0"><input type="checkbox" id="grVaga" ${GR.vaga ? 'checked' : ''} style="width:auto;margin:0"> Só com vaga aberta</label>
+        ${GR.layout === 'evento' ? `<label style="display:flex;gap:5px;align-items:center;font-size:12px;margin:0"><input type="checkbox" id="grInat" ${GR.inat ? 'checked' : ''} style="width:auto;margin:0"> Esconder funções inativas (—)</label>` : ''}
+      </div>
+      <div class="muted" style="font-size:11px;margin-top:8px">${evs.length} evento(s) · <b style="color:${totVagas ? 'var(--red)' : 'var(--ok)'}">${totVagas} vaga(s) aberta(s)</b> · ${GR.carregando ? 'atualizando…' : 'atualizado ' + new Date(GR.t || Date.now()).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+        ${D.editar && GR.layout === 'evento' ? ' · toque numa célula para escalar ou tirar alguém' : ''}${!D.editar ? ' · só visualização' : ''}</div>
+      ${foco ? `<div style="margin-top:8px"><button class="btn" onclick="GR.foco=null;gradeDraw()">← Ver todos os eventos</button> <b>${esc(foco.nome)}</b></div>` : ''}
+    </div>
+    <div class="grade-wrap">${GR.layout === 'tecnico' ? grLayoutTecnico(evs) : GR.layout === 'timeline' ? grLayoutTimeline(evs) : grLayoutEvento(evs)}</div>
+    <div class="muted" style="font-size:11px;margin:8px 2px;display:flex;gap:12px;flex-wrap:wrap">
+      <span><b style="color:var(--red)">＋ / vaga</b> = dia de atividade sem ninguém</span><span><b>—</b> = função inativa no dia</span><span style="color:var(--red)"><b>FALTA</b></span><span><i>NÃO CONTRATADO / INTERNET / OP. POSTO</i> = fora do anticonflito</span><span style="background:rgba(255,91,95,.28);padding:0 4px;border-radius:4px">conflito</span></div>`;
+  const nw = box.querySelector('.grade-wrap');
+  if (nw) {
+    if (sl != null) { nw.scrollLeft = sl; nw.scrollTop = st; }
+    else if (D.hoje) { const th = nw.querySelectorAll('thead th')[D.hoje + 1]; if (th) nw.scrollLeft = Math.max(0, th.offsetLeft - 280); }
+  }
+  document.getElementById('grMes').onchange = ev => { GR.foco = null; GR.d = Object.assign({}, D, { aba: ev.target.value }); gradeCarregar(ev.target.value); };
+  const q = document.getElementById('grQ'); q.oninput = () => { GR.q = q.value; const p = q.selectionStart; gradeDraw(); const n = document.getElementById('grQ'); n.focus(); n.setSelectionRange(p, p); };
+  document.getElementById('grFin').onchange = ev => { GR.fin = ev.target.checked; grSalvarPref(); gradeDraw(); };
+  document.getElementById('grVaga').onchange = ev => { GR.vaga = ev.target.checked; grSalvarPref(); gradeDraw(); };
+  const ia = document.getElementById('grInat'); if (ia) ia.onchange = ev => { GR.inat = ev.target.checked; grSalvarPref(); gradeDraw(); };
+  if (GR.timer) clearInterval(GR.timer);
+  GR.timer = setInterval(() => { if (!document.getElementById('gradeBox')) { clearInterval(GR.timer); GR.timer = null; return; } if (!document.hidden && !document.getElementById('grEdit') && document.activeElement?.id !== 'grQ') gradeCarregar(); }, 90000);
+}
+/* ADM: escalar / tirar pela grade */
+function grEditar(i, j, dia) {
+  const D = GR.d, e = D.eventos[i], r = e.roles[j], cell = r.cells[dia - 1], nomes = grNomes(cell);
+  const old = document.getElementById('grEdit'); if (old) old.remove();
+  const div = document.createElement('div'); div.id = 'grEdit';
+  div.style.cssText = 'position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px';
+  div.innerHTML = `<div class="card" style="width:min(440px,100%);margin:0">
+    <h3 style="margin:0 0 2px;font-size:16px">${esc(r.role)} · dia ${dia}</h3>
+    <div class="muted" style="font-size:12px">${esc(e.nome)}${e.os ? ' · ' + esc(e.os) : ''} · ${esc(e.phases[dia - 1] || 'sem fase')}</div>
+    ${nomes.length ? `<div class="chips" style="margin-top:10px">${nomes.map((n, x) => `<span class="chip">${esc(n)} <a href="#" style="color:var(--red);margin-left:4px" onclick="grTirar(${i},${j},${dia},${x});return false">✕</a></span>`).join('')}</div>` : `<div class="muted" style="margin-top:10px;font-size:13px">${cell ? 'Marcado como: ' + esc(cell) : 'Ninguém neste dia.'}</div>`}
+    <label style="margin-top:12px;display:block">Escalar técnico<input id="grNome" list="grEq" autocomplete="off" placeholder="Nome na escala ou apelido"></label>
+    <datalist id="grEq">${(D.equipe || []).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+    <label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="grTodos" style="width:auto;margin:0"> Em todos os dias de atividade do evento (${e.ativos.length})</label>
+    <div id="grMsg"></div>
+    <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" style="flex:1;justify-content:center" onclick="document.getElementById('grEdit').remove()">Fechar</button><button class="btn pri" style="flex:1;justify-content:center" id="grGo">Escalar</button></div></div>`;
+  document.body.appendChild(div);
+  div.onclick = ev => { if (ev.target === div) div.remove(); };
+  setTimeout(() => document.getElementById('grNome').focus(), 50);
+  document.getElementById('grGo').onclick = () => grEscalar(i, j, dia, false);
+}
+async function grEscalar(i, j, dia, force) {
+  const D = GR.d, e = D.eventos[i], r = e.roles[j], nome = document.getElementById('grNome').value.trim(), msg = document.getElementById('grMsg');
+  if (!nome) { msg.innerHTML = '<div class="msg-err">Digite o nome do técnico.</div>'; return; }
+  const days = document.getElementById('grTodos').checked ? e.ativos.slice() : [dia];
+  msg.innerHTML = '<div class="muted" style="margin-top:8px">Gravando…</div>';
+  try {
+    const res = await admPost({ acao: 'adm_grade_escalar', aba: D.aba, row: e.row, evNome: e.nome, role: r.role, name: nome, days, force });
+    if (res.erro) throw new Error(res.erro);
+    if (res.ok === false && res.conflicts && res.conflicts.length) {
+      const lst = res.conflicts.map(c => `dia ${c.day}: ${c.evento} (${c.role})`).join('\n');
+      if (confirm(nome.toUpperCase() + ' já está escalado em:\n' + lst + '\n\nEscalar mesmo assim?')) return grEscalar(i, j, dia, true);
+      msg.innerHTML = ''; return;
+    }
+    document.getElementById('grEdit').remove(); avisar('✅ ' + nome.toUpperCase() + ' escalado'); await gradeCarregar();
+  } catch (err) { msg.innerHTML = `<div class="msg-err">⚠ ${esc(err.message || err)}</div>`; }
+}
+async function grTirar(i, j, dia, x) {
+  const D = GR.d, e = D.eventos[i], r = e.roles[j], nome = grNomes(r.cells[dia - 1])[x];
+  if (!confirm('Tirar ' + nome + ' de ' + r.role + ' no dia ' + dia + '?')) return;
+  try {
+    const res = await admPost({ acao: 'adm_grade_remover', aba: D.aba, row: e.row, evNome: e.nome, role: r.role, name: nome, days: [dia] });
+    if (res.erro) throw new Error(res.erro);
+    document.getElementById('grEdit').remove(); avisar('Removido'); await gradeCarregar();
+  } catch (err) { avisar('⚠ ' + (err.message || err)); }
+}
+
 /* ficha aberta: a atualização automática (chat, dados novos) não pode trocar a tela */
-function admSubtela() { return !!AD.sub || !!document.getElementById('fGo'); }
+function admSubtela() { return !!AD.sub || !!document.getElementById('fGo') || AD.tab === 'grade'; }
 async function admCadEditar(i) {
   const c = window.ACAD[i], app = document.getElementById('app');
   if (!c) return avisar('⚠ Cadastro não encontrado. Atualize a página.');
@@ -2484,7 +2707,7 @@ async function cgAlertar() {
 function cgDraw() {
   const D = CG.d, app = document.getElementById('app'), f = norm(CG.q);
   const pode = x => !D.perms || D.perms.includes(x);
-  const abas = [D.alerta && ['alr', '📣 Alerta'], D.qrEventos && ['qr', '▣ QR Code'], pode('escala') && ['ev', '📋 Escala'], (pode('escala') || pode('agenda')) && ['eq', '👤 Equipe'], pode('agenda') && ['ag', '📅 Agenda da equipe'], pode('pendencias') && ['pe', '⚠ Pendências' + ((D.pendencias || []).length ? ` (${D.pendencias.length})` : '')], D.cadastros && ['cad', '👤 Cadastrar técnico']].filter(Boolean);
+  const abas = [D.alerta && ['alr', '📣 Alerta'], D.qrEventos && ['qr', '▣ QR Code'], pode('escala') && ['ev', '📋 Escala'], pode('escala') && ['gr', '🗓 Grade do mês'], (pode('escala') || pode('agenda')) && ['eq', '👤 Equipe'], pode('agenda') && ['ag', '📅 Agenda da equipe'], pode('pendencias') && ['pe', '⚠ Pendências' + ((D.pendencias || []).length ? ` (${D.pendencias.length})` : '')], D.cadastros && ['cad', '👤 Cadastrar técnico']].filter(Boolean);
   if (abas.length && (!CG.abaUser || !abas.some(a => a[0] === CG.aba))) CG.aba = (D.alerta && D.alerta.eventos && D.alerta.eventos.length) ? 'alr' : (abas.find(a => a[0] !== 'alr') || abas[0])[0];
   window.CGE = D.eventos; window.CGP = D.equipe;
   const evs = D.eventos.filter(e => !f || norm([e.nome, e.os, e.local, e.equipe.map(p => p.nome).join(' ')].join(' ')).includes(f));
@@ -2510,6 +2733,7 @@ function cgDraw() {
         <div class="muted" style="font-size:12px">${esc(e.start)}${e.end !== e.start ? ' a ' + esc(e.end) : ''}${e.local ? ' · ' + esc(e.local) : ''} · ${e.equipe} na escala</div></div>
         <button class="btn pri" onclick="mostrarQR({ ev: CG.d.qrEventos[${i}].key, k: COORDG })">▣ Mostrar QR Code</button></div></div>`).join('')
         : '<div class="card muted">Nenhum evento de ontem até os próximos 7 dias.</div>'}`
+    : CG.aba === 'gr' ? '<div id="gradeBox"></div>'
     : CG.aba === 'alr' ? cgAlertaHtml()
     : CG.aba === 'cad' ? `<div class="card"><h3 style="margin:0 0 6px;font-size:15px">👤 Cadastrar técnico novo</h3>
       <div class="muted" style="font-size:12px">Coloque o nome e o celular e mande o link pelo WhatsApp. O técnico preenche função e valor combinado, documentos, PIX e contato de emergência. A administração recebe um aviso.</div>
@@ -2530,6 +2754,7 @@ function cgDraw() {
         <button class="btn" title="Copiar link" onclick="copiar(window.CGP[${j}].link)">📋</button></div>`; }).join('') || '<div class="muted">Ninguém encontrado.</div>'}</div>`}
     ${instalavel() ? '<button class="btn" style="width:100%;justify-content:center" onclick="instalarAgenda()">📲 Salvar na tela inicial</button>' : ''}
     <div class="foot">Acesso só para ver e enviar links, sem alterar a escala. Este acesso é só seu: não compartilhe.</div>`;
+  if (CG.aba === 'gr') gradeIniciar('cg');
   const at = document.getElementById('alrTxt'); if (at) at.oninput = () => { CG.alrTxt = at.value; };
   const ae = document.getElementById('alrEv'); if (ae) ae.onchange = () => { CG.alrEv = ae.value; CG.alrRes = null; cgDraw(); };
   const q = document.getElementById('cgQ'); if (q) q.oninput = () => { CG.q = q.value; const p = q.selectionStart; cgDraw(); const n = document.getElementById('cgQ'); n.focus(); n.setSelectionRange(p, p); };
