@@ -33,8 +33,8 @@ h1{margin:0;font-size:20px}.sub{color:var(--muted);font-size:12px;display:flex;a
 .grade{border-collapse:separate;border-spacing:0;font-size:11px;min-width:100%}
 .grade th,.grade td{overflow-wrap:anywhere;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:3px 5px;text-align:center;vertical-align:middle;min-width:86px;max-width:150px;line-height:1.25}
 .grade thead th{position:sticky;top:0;z-index:3;background:var(--panel2);font-weight:700}
-.grade .fx1{position:sticky;left:0;z-index:2;background:var(--panel);min-width:150px;max-width:150px;text-align:left}
-.grade .fx2{position:sticky;left:150px;z-index:2;background:var(--panel2);min-width:112px;max-width:112px;font-weight:700;font-size:10px}
+.grade .fx1{position:sticky;left:0;z-index:2;background:var(--panel);box-sizing:border-box;width:220px;min-width:220px;max-width:220px;text-align:left}
+.grade .fx2{position:sticky;left:220px;z-index:2;background:var(--panel2);box-sizing:border-box;width:124px;min-width:124px;max-width:124px;font-weight:800;font-size:10px;overflow-wrap:normal;word-break:normal}
 .grade thead .fx1,.grade thead .fx2{z-index:4}
 .grade .hoje{box-shadow:inset 2px 0 0 var(--accent),inset -2px 0 0 var(--accent)}
 .grade td.vaga{background:rgba(255,91,95,.16);color:var(--red);font-weight:700;cursor:default}
@@ -43,9 +43,22 @@ h1{margin:0;font-size:20px}.sub{color:var(--muted);font-size:12px;display:flex;a
 .grade td.falta{color:var(--red);font-weight:800}
 .grade td.conf{background:rgba(255,91,95,.28);font-weight:700}
 .grade td.ed{cursor:pointer}.grade td.ed:hover{outline:2px solid var(--accent);outline-offset:-2px}
-.grade tr.evtop td,.grade tr.evtop th{border-top:3px solid var(--line)}
+.grade tr.evtop td,.grade tr.evtop th{border-top:4px solid var(--line)}
 .grade .fase{display:block;border-radius:5px;padding:2px 4px;font-size:9.5px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.grade .bar{display:block;border-radius:6px;padding:4px 3px;font-size:10px;font-weight:700;color:#fff;cursor:pointer}
+.grade .gst{display:block;border-radius:8px;padding:7px 8px;font-size:14px;font-weight:900;letter-spacing:.5px;text-align:center;margin-bottom:8px;border:0;width:100%;font-family:inherit}
+.grade button.gst{cursor:pointer}
+.grade .gnome{font-size:16px;font-weight:900;line-height:1.15;margin-bottom:6px}
+.grade .gtag{display:inline-block;border-radius:6px;padding:3px 7px;margin:0 4px 4px 0;font-size:12px;font-weight:800;background:var(--panel2);border:1px solid var(--line)}
+.grade .gtag.os{background:rgba(64,140,255,.18);border-color:rgba(64,140,255,.5)}
+.grade .gtag.vd{background:rgba(255,190,60,.18);border-color:rgba(255,190,60,.5)}
+.grade .gtag.lc{display:block;background:rgba(255,255,255,.06)}
+.grade .fx2.sx{border-left:5px solid var(--sx);background:color-mix(in srgb,var(--sx) 22%,var(--panel2))}
+.grade tr.sxr td:not(.fx1):not(.fx2):not(.vaga):not(.conf){background:color-mix(in srgb,var(--sx) 6%,transparent)}
+.grade tr.oprow .fx2{background:#2b2f36;color:#fff;font-size:11px}
+.grade .gbar{display:block;border-radius:7px;padding:5px 7px;font-size:11px;font-weight:800;color:#fff;cursor:pointer;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grade .gbar small{display:block;font-weight:700;font-size:10px;opacity:.95}
+.grade td.tl{padding:4px 2px}
+.gleg{display:inline-flex;align-items:center;gap:4px}.gleg i{width:11px;height:11px;border-radius:3px;display:inline-block}
 .gseg{display:flex;flex-wrap:wrap;gap:6px}.gseg .btn{padding:7px 10px;font-size:13px}
 .chip{background:var(--line);border-radius:7px;padding:3px 8px;font-size:12px;font-weight:600}
 .calhd{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
@@ -2393,7 +2406,18 @@ const GR_MARCA = k => /^NAO CONTRATAD|^INTERNET$|^OP\.? ?POSTO$|^OPERACAO (DE )?
 function grNomes(cell) {
   return String(cell || '').split('/').map(x => x.replace(/\s+/g, ' ').trim()).filter(x => { const k = norm(x); return k && k !== '.' && !GR_INA(k) && !GR_MARCA(k) && k.indexOf('FALTA') !== 0; });
 }
-function grStatusCor(st) { const k = norm(st); return /ATENC/.test(k) ? '#e3262b' : /BREVE/.test(k) ? '#1c6dd0' : /EXECU/.test(k) ? '#1e9e57' : /CANCEL/.test(k) ? '#111' : '#6b7280'; }
+function grStatusCor(st) { const k = norm(st); return /ATENC/.test(k) ? '#e3262b' : /BREVE/.test(k) ? '#1c6dd0' : /EXECU/.test(k) ? '#1fbf75' : /FINALIZ|REALIZ/.test(k) ? '#9e9e9e' : /CANCEL/.test(k) ? '#000' : '#6b7280'; }
+function grStatusTxt(st) { const k = norm(st); return /EXECU/.test(k) ? '#04150d' : /CANCEL/.test(k) ? '#ff6b6b' : '#fff'; }
+/* setores: cada função ganha a cor do seu setor */
+const GR_SETORES = [['coord', 'Coordenação', '#8e5cff'], ['video', 'Vídeo', '#2f80ed'], ['audio', 'Áudio', '#f2994a'], ['luz', 'Luz', '#e2b714'], ['apoio', 'Apoio / montagem', '#8d6e63']];
+function grSetor(role) {
+  const k = norm(role);
+  if (/COORDENA/.test(k)) return GR_SETORES[0];
+  if (/VIDEO|PPT|RESOLUME|PROCESSAMENTO|VMIX|LED|ZOOM|TEAMS|MEET|MEDIA DESK|COMPUTADOR|CAMERA|TELAO|PROJE/.test(k)) return GR_SETORES[1];
+  if (/SOM|AUDIO|MICROFON|ROADIE/.test(k)) return GR_SETORES[2];
+  if (/LUZ|ILUMINA/.test(k)) return GR_SETORES[3];
+  return GR_SETORES[4];
+}
 async function gradeIniciar(modo) {
   GR.modo = modo;
   const box = document.getElementById('gradeBox'); if (!box) return;
@@ -2432,14 +2456,18 @@ function grLayoutEvento(evs) {
   evs.forEach(e => {
     const i = D.eventos.indexOf(e);
     const roles = e.roles.map((r, j) => ({ r, j })).filter(({ r }) => !GR.inat || e.ativos.some(d => !GR_INA(norm(r.cells[d - 1]))) || r.cells.some(c => grNomes(c).length));
-    const info = `<span class="fase" style="background:${grStatusCor(e.status)};margin-bottom:4px">${esc(e.status || '—')}</span>
-      <b style="font-size:12px">${esc(e.nome)}</b><div class="muted" style="font-size:10px">${esc(e.start)}${e.end && e.end !== e.start ? ' → ' + esc(e.end) : ''}</div>
-      <div class="muted" style="font-size:10px">${esc([e.os, e.vendedor, e.local].filter(Boolean).join(' · '))}</div>
-      <div style="font-size:10px;margin-top:3px">${esc(e.lista || '')}</div>
-      ${e.faltando ? `<div style="color:var(--red);font-weight:800;font-size:11px;margin-top:3px">⚠ ${e.faltando} vaga(s)</div>` : '<div style="color:var(--ok);font-weight:700;font-size:11px;margin-top:3px">✓ completo</div>'}`;
-    h += `<tr class="evtop"><td class="fx1" rowspan="${roles.length + 1}" style="vertical-align:top">${info}</td><td class="fx2">OPERAÇÃO</td>${Array.from({ length: D.nDias }, (_, d) => { const f = e.phases[d]; const c = grFaseCor(f); return `<td class="${D.hoje === d + 1 ? 'hoje' : ''}">${c ? `<span class="fase" style="background:${c}" title="${esc(f)}">${esc(f)}</span>` : ''}</td>`; }).join('')}</tr>`;
+    const stSty = `background:${grStatusCor(e.status)};color:${grStatusTxt(e.status)}`;
+    const info = (ed ? `<button class="gst" style="${stSty}" onclick="grStatus(${i})" title="Mudar status">${esc(e.status || '—')} ▾</button>` : `<span class="gst" style="${stSty}">${esc(e.status || '—')}</span>`) + `
+      <div class="gnome">${esc(e.nome)}</div>
+      <div>${e.os ? `<span class="gtag os">${esc(e.os)}</span>` : ''}${e.vendedor ? `<span class="gtag vd" title="Vendedor">${esc(e.vendedor)}</span>` : ''}</div>
+      ${e.local ? `<span class="gtag lc">📍 ${esc(e.local)}</span>` : ''}
+      <div style="font-size:12px;font-weight:700;margin-top:2px">📅 ${esc(e.start)}${e.end && e.end !== e.start ? ' → ' + esc(e.end) : ''}</div>
+      ${e.lista ? `<div class="muted" style="font-size:11px;margin-top:2px">${esc(e.lista)}</div>` : ''}
+      ${e.faltando ? `<div style="color:var(--red);font-weight:900;font-size:13px;margin-top:5px">⚠ ${e.faltando} vaga(s)</div>` : '<div style="color:var(--ok);font-weight:800;font-size:13px;margin-top:5px">✓ completo</div>'}`;
+    h += `<tr class="evtop oprow"><td class="fx1" rowspan="${roles.length + 1}" style="vertical-align:top;padding:8px">${info}</td><td class="fx2">OPERAÇÃO${ed ? ' ✎' : ''}</td>${Array.from({ length: D.nDias }, (_, d) => { const f = e.phases[d]; const c = grFaseCor(f); return `<td class="${D.hoje === d + 1 ? 'hoje' : ''}${ed ? ' ed' : ''}" ${ed ? `onclick="grFase(${i},${d + 1})" title="Mudar a operação do dia ${d + 1}"` : ''}>${c ? `<span class="fase" style="background:${c}" title="${esc(f)}">${esc(f)}</span>` : (ed ? '<span class="muted" style="font-size:10px">＋</span>' : '')}</td>`; }).join('')}</tr>`;
     roles.forEach(({ r, j }) => {
-      h += `<tr><td class="fx2">${esc(r.role)}</td>${r.cells.map((c, d) => {
+      const sx = grSetor(r.role);
+      h += `<tr class="sxr" style="--sx:${sx[2]}"><td class="fx2 sx" title="${esc(sx[1])}">${esc(r.role)}</td>${r.cells.map((c, d) => {
         const k = norm(c), ativo = e.ativos.includes(d + 1), dia = d + 1;
         let cls = '', txt = '';
         if (!c) { if (ativo) { cls = 'vaga'; txt = ed ? '＋' : 'vaga'; } }
@@ -2480,19 +2508,28 @@ function grLayoutTimeline(evs) {
   evs.forEach(e => {
     const pessoasDia = d => new Set(e.roles.flatMap(r => grNomes(r.cells[d]).map(norm))).size;
     const vagasDia = d => e.roles.filter(r => !r.cells[d]).length;
-    h += `<tr><td class="fx1" style="cursor:pointer" onclick="GR.layout='evento';GR.foco=${e.row};gradeDraw()"><span class="fase" style="background:${grStatusCor(e.status)};margin-bottom:3px">${esc(e.status || '—')}</span><b>${esc(e.nome)}</b><div class="muted" style="font-size:10px">${esc([e.os, e.local].filter(Boolean).join(' · '))}</div></td>
-      <td class="fx2">${e.faltando ? `<span style="color:var(--red)">⚠ ${e.faltando}</span>` : '<span style="color:var(--ok)">✓</span>'}</td>${Array.from({ length: D.nDias }, (_, d) => {
-        const f = e.phases[d], c = grFaseCor(f), at = e.ativos.includes(d + 1);
-        if (!at) return `<td class="${D.hoje === d + 1 ? 'hoje' : ''}"></td>`;
-        const n = pessoasDia(d), v = vagasDia(d);
-        return `<td class="${D.hoje === d + 1 ? 'hoje' : ''}"><span class="bar" style="background:${c || '#5b6470'}" title="${esc(f)}" onclick="GR.layout='evento';GR.foco=${e.row};gradeDraw()">${esc((f || '').slice(0, 12))}<div style="font-weight:600">👥 ${n}${v ? ` · ⚠ ${v}` : ''}</div></span></td>`;
-      }).join('')}</tr>`;
+    const foco = `onclick="GR.layout='evento';GR.foco=${e.row};gradeDraw()"`;
+    let cels = '', d = 0;
+    while (d < D.nDias) {
+      const at = e.ativos.includes(d + 1);
+      if (!at) { cels += `<td class="tl ${D.hoje === d + 1 ? 'hoje' : ''}"></td>`; d++; continue; }
+      const f = e.phases[d]; let fim = d;
+      while (fim + 1 < D.nDias && e.ativos.includes(fim + 2) && norm(e.phases[fim + 1]) === norm(f)) fim++;
+      const n = fim - d + 1; let pes = 0, vag = 0;
+      for (let x = d; x <= fim; x++) { pes = Math.max(pes, pessoasDia(x)); vag = Math.max(vag, vagasDia(x)); }
+      const hoje = D.hoje >= d + 1 && D.hoje <= fim + 1;
+      const tit = `${f} · dia ${d + 1}${n > 1 ? ' a ' + (fim + 1) : ''} · ${pes} pessoa(s)${vag ? ' · ' + vag + ' vaga(s) por dia' : ''}`;
+      cels += `<td class="tl ${hoje ? 'hoje' : ''}" colspan="${n}"><span class="gbar" style="background:${grFaseCor(f) || '#5b6470'}${vag ? ';box-shadow:inset 0 -4px 0 #ff5b5f' : ''}" title="${esc(tit)}" ${foco}>${esc(f || 'ATIVO')}<small>👥 ${pes}${vag ? ` · ⚠ ${vag} vaga${vag > 1 ? 's' : ''}` : ' · ✓'}</small></span></td>`;
+      d = fim + 1;
+    }
+    h += `<tr><td class="fx1" style="cursor:pointer;padding:6px 8px" ${foco}><span class="gst" style="background:${grStatusCor(e.status)};color:${grStatusTxt(e.status)};font-size:11px;padding:3px 6px;margin-bottom:4px">${esc(e.status || '—')}</span><b style="font-size:13px">${esc(e.nome)}</b><div style="font-size:11px;font-weight:700;margin-top:2px">${esc([e.os, e.vendedor].filter(Boolean).join(' · '))}</div><div class="muted" style="font-size:11px">${esc(e.local || '')}</div></td>
+      <td class="fx2" style="font-size:13px">${e.faltando ? `<span style="color:var(--red)">⚠ ${e.faltando}<div style="font-size:9px">vagas no total</div></span>` : '<span style="color:var(--ok)">✓ completo</span>'}</td>${cels}</tr>`;
   });
   return `<table class="grade">${grCabecalho('Evento', 'Vagas')}<tbody>${h || '<tr><td class="fx1 muted" colspan="2">Nenhum evento.</td></tr>'}</tbody></table>`;
 }
 function gradeDraw() {
   const box = document.getElementById('gradeBox'); if (!box || !GR.d) return;
-  const D = GR.d, w = box.querySelector('.grade-wrap'), sl = w ? w.scrollLeft : null, st = w ? w.scrollTop : null;
+  const D = GR.d, mesmo = GR._lay === GR.layout + '|' + D.aba, w = mesmo ? box.querySelector('.grade-wrap') : null, sl = w ? w.scrollLeft : null, st = w ? w.scrollTop : null; GR._lay = GR.layout + '|' + D.aba;
   const evs = grEventos(), foco = GR.foco != null && GR.layout === 'evento' ? D.eventos.find(e => e.row === GR.foco) : null;
   const totVagas = evs.reduce((s, e) => s + e.faltando, 0);
   const L = [['evento', '📋 Grade por evento'], ['tecnico', '👤 Por técnico'], ['timeline', '📈 Linha do tempo']];
@@ -2509,16 +2546,17 @@ function gradeDraw() {
         ${GR.layout === 'evento' ? `<label style="display:flex;gap:5px;align-items:center;font-size:12px;margin:0"><input type="checkbox" id="grInat" ${GR.inat ? 'checked' : ''} style="width:auto;margin:0"> Esconder funções inativas (—)</label>` : ''}
       </div>
       <div class="muted" style="font-size:11px;margin-top:8px">${evs.length} evento(s) · <b style="color:${totVagas ? 'var(--red)' : 'var(--ok)'}">${totVagas} vaga(s) aberta(s)</b> · ${GR.carregando ? 'atualizando…' : 'atualizado ' + new Date(GR.t || Date.now()).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-        ${D.editar && GR.layout === 'evento' ? ' · toque numa célula para escalar ou tirar alguém' : ''}${!D.editar ? ' · só visualização' : ''}</div>
+        ${D.editar && GR.layout === 'evento' ? ' · toque numa célula para escalar ou tirar alguém, na OPERAÇÃO para mudar a fase e no status para trocá-lo' : ''}${!D.editar ? ' · só visualização' : ''}</div>
       ${foco ? `<div style="margin-top:8px"><button class="btn" onclick="GR.foco=null;gradeDraw()">← Ver todos os eventos</button> <b>${esc(foco.nome)}</b></div>` : ''}
     </div>
     <div class="grade-wrap">${GR.layout === 'tecnico' ? grLayoutTecnico(evs) : GR.layout === 'timeline' ? grLayoutTimeline(evs) : grLayoutEvento(evs)}</div>
     <div class="muted" style="font-size:11px;margin:8px 2px;display:flex;gap:12px;flex-wrap:wrap">
-      <span><b style="color:var(--red)">＋ / vaga</b> = dia de atividade sem ninguém</span><span><b>—</b> = função inativa no dia</span><span style="color:var(--red)"><b>FALTA</b></span><span><i>NÃO CONTRATADO / INTERNET / OP. POSTO</i> = fora do anticonflito</span><span style="background:rgba(255,91,95,.28);padding:0 4px;border-radius:4px">conflito</span></div>`;
+      <span><b style="color:var(--red)">＋ / vaga</b> = dia de atividade sem ninguém</span><span><b>—</b> = função inativa no dia</span><span style="color:var(--red)"><b>FALTA</b></span><span><i>NÃO CONTRATADO / INTERNET / OP. POSTO</i> = fora do anticonflito</span><span style="background:rgba(255,91,95,.28);padding:0 4px;border-radius:4px">conflito</span></div>
+    <div class="muted" style="font-size:11px;margin:0 2px 8px;display:flex;gap:12px;flex-wrap:wrap">${GR.layout === 'evento' ? '<b>Setores:</b>' + GR_SETORES.map(x => `<span class="gleg"><i style="background:${x[2]}"></i>${x[1]}</span>`).join('') : '<b>Operação:</b>' + ['MONTAGEM', 'ENSAIO/TESTE', 'OPERAÇÃO', 'OP / DESMONTAGEM', 'MONT/OP/DESMONT', 'SEM OPERAÇÃO'].map(f => `<span class="gleg"><i style="background:${grFaseCor(f)}"></i>${f}</span>`).join('') + (GR.layout === 'timeline' ? '<span>· faixa vermelha embaixo = vaga aberta · toque na barra para ver a grade do evento</span>' : '')}</div>`;
   const nw = box.querySelector('.grade-wrap');
   if (nw) {
     if (sl != null) { nw.scrollLeft = sl; nw.scrollTop = st; }
-    else if (D.hoje) { const th = nw.querySelectorAll('thead th')[D.hoje + 1]; if (th) nw.scrollLeft = Math.max(0, th.offsetLeft - 280); }
+    else if (D.hoje) { const th = nw.querySelectorAll('thead th')[D.hoje + 1]; if (th) nw.scrollLeft = Math.max(0, th.offsetLeft - 360); }
   }
   document.getElementById('grMes').onchange = ev => { GR.foco = null; GR.d = Object.assign({}, D, { aba: ev.target.value }); gradeCarregar(ev.target.value); };
   const q = document.getElementById('grQ'); q.oninput = () => { GR.q = q.value; const p = q.selectionStart; gradeDraw(); const n = document.getElementById('grQ'); n.focus(); n.setSelectionRange(p, p); };
@@ -2563,6 +2601,57 @@ async function grEscalar(i, j, dia, force) {
     }
     document.getElementById('grEdit').remove(); avisar('✅ ' + nome.toUpperCase() + ' escalado'); await gradeCarregar();
   } catch (err) { msg.innerHTML = `<div class="msg-err">⚠ ${esc(err.message || err)}</div>`; }
+}
+/* ADM: muda a OPERAÇÃO (fase) de um ou vários dias */
+function grFase(i, dia) {
+  const D = GR.d, e = D.eventos[i], atual = e.phases[dia - 1] || '';
+  const old = document.getElementById('grEdit'); if (old) old.remove();
+  const div = document.createElement('div'); div.id = 'grEdit';
+  div.style.cssText = 'position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px';
+  const fases = (D.fases && D.fases.length ? D.fases : ['MONTAGEM', 'MONTAGEM/ENSAIO', 'ENSAIO/TESTE', 'OPERAÇÃO', 'SEM OPERAÇÃO', 'OP / DESMONTAGEM', 'MONT/OP/DESMONT', 'DESMONTAGEM']);
+  div.innerHTML = `<div class="card" style="width:min(460px,100%);margin:0">
+    <h3 style="margin:0 0 2px;font-size:16px">Operação · dia ${dia}</h3>
+    <div class="muted" style="font-size:12px">${esc(e.nome)}${e.os ? ' · ' + esc(e.os) : ''} · hoje: <b>${esc(atual && atual !== '.' ? atual : 'sem atividade')}</b></div>
+    <label style="margin-top:12px;display:block">Aplicar do dia ${dia} até o dia
+      <select id="grAte" style="margin-top:4px">${Array.from({ length: D.nDias - dia + 1 }, (_, x) => `<option value="${dia + x}">${dia + x} (${GR_SEM[D.sem[dia + x - 1]]})</option>`).join('')}</select></label>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">${fases.map(f => `<button class="btn" style="background:${grFaseCor(f) || 'var(--panel2)'};color:#fff;border:0;font-weight:800;font-size:12px" data-f="${esc(f)}">${esc(f)}</button>`).join('')}
+      <button class="btn" data-f="" style="font-size:12px">✕ Sem atividade</button></div>
+    <div class="muted" style="font-size:11px;margin-top:8px">As datas de início e fim do evento acompanham os dias marcados (quando o evento é todo deste mês).</div>
+    <div id="grMsg"></div>
+    <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" style="flex:1;justify-content:center" onclick="document.getElementById('grEdit').remove()">Fechar</button></div></div>`;
+  document.body.appendChild(div);
+  div.onclick = ev => { if (ev.target === div) div.remove(); };
+  div.querySelectorAll('button[data-f]').forEach(b => b.onclick = async () => {
+    const ate = +document.getElementById('grAte').value, days = []; for (let x = dia; x <= ate; x++) days.push(x);
+    const msg = document.getElementById('grMsg'); msg.innerHTML = '<div class="muted" style="margin-top:8px">Gravando…</div>';
+    try {
+      const res = await admPost({ acao: 'adm_grade_fase', aba: D.aba, row: e.row, evNome: e.nome, days, fase: b.dataset.f });
+      if (res.erro) throw new Error(res.erro);
+      div.remove(); avisar('✅ Operação atualizada' + (res.msg ? ' · ' + res.msg : '')); await gradeCarregar();
+    } catch (err) { msg.innerHTML = `<div class="msg-err">⚠ ${esc(err.message || err)}</div>`; }
+  });
+}
+/* ADM: muda o status do evento */
+function grStatus(i) {
+  const D = GR.d, e = D.eventos[i];
+  const old = document.getElementById('grEdit'); if (old) old.remove();
+  const div = document.createElement('div'); div.id = 'grEdit';
+  div.style.cssText = 'position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px';
+  const ops = D.statusOpc && D.statusOpc.length ? D.statusOpc : ['ATENÇÃO', 'EM BREVE', 'EM EXECUÇÃO', 'EVENTO FINALIZADO', 'CANCELADO'];
+  div.innerHTML = `<div class="card" style="width:min(380px,100%);margin:0"><h3 style="margin:0 0 2px;font-size:16px">Status do evento</h3>
+    <div class="muted" style="font-size:12px">${esc(e.nome)}</div>
+    <div style="display:grid;gap:6px;margin-top:12px">${ops.map(o => `<button class="btn" data-s="${esc(o)}" style="justify-content:center;background:${grStatusCor(o)};color:${grStatusTxt(o)};border:0;font-weight:900;${norm(o) === norm(e.status) ? 'outline:3px solid var(--accent)' : ''}">${esc(o)}</button>`).join('')}</div>
+    <div id="grMsg"></div>
+    <button class="btn" style="width:100%;justify-content:center;margin-top:10px" onclick="document.getElementById('grEdit').remove()">Fechar</button></div>`;
+  document.body.appendChild(div);
+  div.onclick = ev => { if (ev.target === div) div.remove(); };
+  div.querySelectorAll('button[data-s]').forEach(b => b.onclick = async () => {
+    try {
+      const res = await admPost({ acao: 'adm_grade_status', aba: D.aba, row: e.row, evNome: e.nome, status: b.dataset.s });
+      if (res.erro) throw new Error(res.erro);
+      div.remove(); avisar('✅ Status: ' + b.dataset.s); await gradeCarregar();
+    } catch (err) { document.getElementById('grMsg').innerHTML = `<div class="msg-err">⚠ ${esc(err.message || err)}</div>`; }
+  });
 }
 async function grTirar(i, j, dia, x) {
   const D = GR.d, e = D.eventos[i], r = e.roles[j], nome = grNomes(r.cells[dia - 1])[x];
