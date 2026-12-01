@@ -2506,7 +2506,7 @@ function grLayoutEvento(evs) {
   let h = '';
   evs.forEach(e => {
     const i = D.eventos.indexOf(e);
-    const roles = e.roles.map((r, j) => ({ r, j })).filter(({ r }) => !GR.inat || e.ativos.some(d => !GR_INA(norm(r.cells[d - 1]))) || r.cells.some(c => grNomes(c).length));
+    const roles = e.roles.map((r, j) => ({ r, j })).filter(({ r }) => !GR.inat || e.ativos.some(d => !GR_INA(norm(r.cells[d - 1])) && !(!r.cells[d - 1] && grDisp(e, r.role, d))) || r.cells.some(c => grNomes(c).length));
     const stSty = `background:${grStatusCor(e.status)};color:${grStatusTxt(e.status)}`;
     const info = (ed ? `<button class="gst" style="${stSty}" onclick="grStatus(${i})" title="Mudar status">${esc(e.status || '—')} ▾</button>` : `<span class="gst" style="${stSty}">${esc(e.status || '—')}</span>`) + `
       <div class="gnome">${esc(e.nome)}</div>
@@ -2515,7 +2515,9 @@ function grLayoutEvento(evs) {
       ${e.local ? `<div class="glin">📍 ${esc(e.local)}</div>` : ''}
       <div class="glin">📅 ${esc(e.start)}${e.end && e.end !== e.start ? ' → ' + esc(e.end) : ''}</div>
       ${ed ? `<button class="glista" onclick="grLista(${i})" title="Mudar a lista">📝 ${esc(e.lista || 'definir lista')} ▾</button>` : (e.lista ? `<span class="glista">📝 ${esc(e.lista)}</span>` : '')}
-      ${e.faltando ? `<div style="color:var(--red);font-weight:900;font-size:17px;margin-top:8px">⚠ ${e.faltando} vaga(s)</div>` : '<div style="color:var(--ok);font-weight:800;font-size:15px;margin-top:8px">✓ completo</div>'}`;
+      ${e.faltando ? `<div style="color:var(--red);font-weight:900;font-size:17px;margin-top:8px">⚠ ${e.faltando} vaga(s)</div>` : '<div style="color:var(--ok);font-weight:800;font-size:15px;margin-top:8px">✓ completo</div>'}
+      ${e.conf ? `<div style="font-size:11px;margin-top:4px;color:var(--ok)">✅ Equipe confirmada · ${esc(e.conf.em)}${ed ? ` · <a href="#" style="color:var(--muted)" onclick="grConfirmar(${i},true);return false">desfazer</a>` : ''}</div>` : ''}
+      ${ed && e.faltando ? `<button class="btn" style="width:100%;justify-content:center;margin-top:8px;font-weight:800;border-color:var(--ok);color:var(--ok)" onclick="grConfirmar(${i})">✅ Confirmar equipe</button>` : ''}`;
     h += `<tr class="evtop oprow"><td class="fx1" rowspan="${roles.length + 1}" style="vertical-align:top;padding:8px">${info}</td><td class="fx2">OPERAÇÃO${ed ? ' ✎' : ''}</td>${Array.from({ length: D.nDias }, (_, d) => { const f = e.phases[d]; const c = grFaseCor(f); return `<td class="${D.hoje === d + 1 ? 'hoje' : ''}${ed ? ' ed' : ''}" ${ed ? `onclick="grFase(${i},${d + 1})" title="Mudar a operação do dia ${d + 1}"` : ''}>${c ? `<span class="fase" style="background:${c}" title="${esc(f)}">${esc(f)}</span>` : (ed ? '<span class="muted" style="font-size:10px">＋</span>' : '')}</td>`; }).join('')}</tr>`;
     let sxAnt = '', sxN = 0;
     roles.forEach(({ r, j }) => {
@@ -2523,7 +2525,7 @@ function grLayoutEvento(evs) {
       h += `<tr class="sxr${sxN % 2 ? '' : ' sxc'}${ini ? ' sxini' : ''}" style="--sx:${sx[2]}"><td class="fx2 sx" title="${esc(sx[1])}">${esc(r.role)}</td>${r.cells.map((c, d) => {
         const k = norm(c), ativo = e.ativos.includes(d + 1), dia = d + 1;
         let cls = '', txt = '';
-        if (!c) { if (ativo) { cls = 'vaga'; txt = ed ? '＋' : 'vaga'; } }
+        if (!c) { if (ativo && grDisp(e, r.role, dia)) { cls = 'ina'; txt = '—'; } else if (ativo) { cls = 'vaga'; txt = ed ? '＋' : 'vaga'; } }
         else if (GR_INA(k)) { cls = 'ina'; txt = '—'; }
         else if (k.indexOf('FALTA') === 0 && !grNomes(c).length) { cls = 'falta'; txt = 'FALTA'; }
         else if (GR_MARCA(k)) { cls = 'marca'; txt = esc(c); }
@@ -2539,7 +2541,7 @@ function grLayoutEvento(evs) {
 function grLayoutTecnico(evs) {
   const D = GR.d, pes = {}, vagasDia = Array(D.nDias).fill(0);
   evs.forEach(e => e.roles.forEach(r => r.cells.forEach((c, d) => {
-    if (!c && e.ativos.includes(d + 1)) vagasDia[d]++;
+    if (!c && e.ativos.includes(d + 1) && !grDisp(e, r.role, d + 1)) vagasDia[d]++;
     grNomes(c).forEach(n => { const k = norm(n); const p = pes[k] = pes[k] || { nome: n, dias: {}, tot: 0 }; (p.dias[d] = p.dias[d] || []).push({ ev: e.nome, role: r.role }); });
   })));
   const q = norm(GR.q);
@@ -2560,7 +2562,7 @@ function grLayoutTimeline(evs) {
   let h = '';
   evs.forEach(e => {
     const pessoasDia = d => new Set(e.roles.flatMap(r => grNomes(r.cells[d]).map(norm))).size;
-    const vagasDia = d => e.roles.filter(r => !r.cells[d]).length;
+    const vagasDia = d => e.roles.filter(r => !r.cells[d] && !grDisp(e, r.role, d + 1)).length;
     const foco = `onclick="GR.layout='evento';GR.foco=${e.row};gradeDraw()"`;
     let cels = '', d = 0;
     while (d < D.nDias) {
@@ -2662,6 +2664,19 @@ function grCoresAbrir() {
     div.querySelectorAll('input[type=color]').forEach(inp => { const d = pad[inp.dataset.g].find(x => x[0] === inp.dataset.k)[2]; if (inp.value.toLowerCase() !== d.toLowerCase()) c[inp.dataset.g][inp.dataset.k] = inp.value; });
     GR.cores = c; grSalvarPref(); div.remove(); gradeDraw(); avisar('✅ Cores salvas no seu acesso');
   };
+}
+/* vaga dispensada na confirmação da equipe */
+function grDisp(e, role, dia) { if (!e.disp || !e.disp.length) return false; if (!e._disp) e._disp = new Set(e.disp); return e._disp.has(norm(role).replace(/\s+/g, ' ').trim() + '|' + dia); }
+/* ADM: confirma a equipe (as vagas abertas deixam de contar) ou desfaz */
+async function grConfirmar(i, desfazer) {
+  const D = GR.d, e = D.eventos[i];
+  if (!confirm(desfazer ? 'Desfazer a confirmação da equipe de ' + e.nome + '? As vagas abertas voltam a aparecer.'
+    : 'Confirmar a equipe de ' + e.nome + '?\n\nQuem está escalado fica como o time do evento e as ' + e.faltando + ' vaga(s) em aberto deixam de contar (aparecem como —). Se depois entrar um dia novo de operação, as vagas dele voltam a aparecer.')) return;
+  try {
+    const res = await admPost({ acao: 'adm_grade_confirmar', aba: D.aba, row: e.row, evNome: e.nome, desfazer: !!desfazer });
+    if (res.erro) throw new Error(res.erro);
+    avisar(desfazer ? 'Confirmação desfeita' : '✅ Equipe confirmada · ' + e.nome); await gradeCarregar();
+  } catch (err) { avisar('⚠ ' + (err.message || err)); }
 }
 /* ADM: muda a lista do evento */
 function grLista(i) {
