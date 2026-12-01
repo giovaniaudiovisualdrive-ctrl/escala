@@ -11,6 +11,9 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#0b0b0c">
+<meta property="og:title" content="Base Técnica · Escala">
+<meta property="og:description" content="Check-in, check-out e agenda da equipe técnica">
+<meta property="og:type" content="website">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Minha agenda">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -1290,6 +1293,28 @@ function exclusoesHtml() {
         .filter((h, i, a) => a.indexOf(h) === i).join('') : '<div class="muted">A Lixeira está vazia.</div>'}</div>`;
 }
 const AD = { tab: ['reg', 'links', 'chat', 'grade', 'escala', 'coordg', 'conv', 'fech', 'exc', 'regra'].includes(new URLSearchParams(location.search).get('tab')) ? new URLSearchParams(location.search).get('tab') : 'reg', ev: '', q: '', d: null };
+/* WhatsApp no computador: o app do Windows troca emojis por "?" quando a mensagem vem por link (wa.me).
+   No computador abrimos pelo WhatsApp Web, que recebe o texto certinho; no celular continua no app. */
+const WA_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+function waFix(u) {
+  try {
+    const x = new URL(String(u), location.href);
+    if (!/^(wa\.me|api\.whatsapp\.com|web\.whatsapp\.com)$/.test(x.hostname)) return u;
+    const tel = x.hostname === 'wa.me' ? x.pathname.replace(/\D/g, '') : (x.searchParams.get('phone') || '').replace(/\D/g, '');
+    const txt = x.searchParams.get('text') || '';
+    const base = WA_MOBILE ? 'https://api.whatsapp.com/send' : 'https://web.whatsapp.com/send';
+    return base + '?phone=' + tel + (txt ? '&text=' + encodeURIComponent(txt) : '');
+  } catch (e) { return u; }
+}
+(() => {
+  const abrir = window.open.bind(window);
+  window.open = (u, ...r) => abrir(waFix(u), ...r);
+  document.addEventListener('click', ev => {
+    const a = ev.target.closest && ev.target.closest('a[href]');
+    if (!a || !/wa\.me\/|api\.whatsapp\.com\//.test(a.getAttribute('href'))) return;
+    ev.preventDefault(); abrir(waFix(a.href), '_blank', 'noopener');
+  }, true);
+})();
 function copiar(t) {
   if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(() => avisar('📋 Copiado.'), () => prompt('Copie:', t));
   else prompt('Copie:', t);
