@@ -2483,7 +2483,19 @@ function grEventos() {
     if (GR.vaga && !e.faltando) return false;
     if (q && !norm([e.nome, e.os, e.local, e.vendedor].join(' ')).includes(q) && !e.roles.some(r => r.cells.some(c => norm(c).includes(q)))) return false;
     return true;
-  });
+  }).sort((a, b) => grOrdem(a)[0] - grOrdem(b)[0] || grOrdem(a)[1] - grOrdem(b)[1] || String(a.nome).localeCompare(String(b.nome)));
+}
+/* ordem cronológica (escada): 1º dia de atividade no mês; empate → quem termina antes */
+function grOrdem(e) {
+  if (e._ord) return e._ord;
+  let ini, fim;
+  if (e.ativos && e.ativos.length) { ini = Math.min(...e.ativos); fim = Math.max(...e.ativos); }
+  else {
+    const m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(e.start || ''), D = GR.d;
+    const mesAba = D.ano * 12 + D.mes, mesEv = m ? (+m[3]) * 12 + (+m[2] - 1) : mesAba;
+    ini = mesEv < mesAba ? 0 : mesEv > mesAba ? 99 : (m ? +m[1] : 99); fim = ini;
+  }
+  return (e._ord = [ini, fim]);
 }
 function grCabecalho(extra1, extra2) {
   const D = GR.d;
