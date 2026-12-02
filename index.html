@@ -1288,6 +1288,33 @@ async function abrirFechamento(q, de, ate) {
 }
 function ftQ(id) { abrirFechamento(id); }
 function ftPer() { const de = document.getElementById('ftDe').value, ate = document.getElementById('ftAte').value; if (!de || !ate) return avisar('Escolha as duas datas.'); abrirFechamento('', de, ate); }
+/* ----- 🕘 Histórico (ADM): quem alterou o quê, quando e por onde ----- */
+const HI = { q: '', desde: '', origem: '', d: null, carregando: false, erro: '' };
+async function hiCarregar() {
+  HI.carregando = true; HI.erro = '';
+  try { const p = { f: 'historico', a: ADM }; if (HI.q) p.q = HI.q; if (HI.desde) p.desde = HI.desde; if (HI.origem) p.origem = HI.origem; HI.d = (await apiGet(p)).itens || []; }
+  catch (e) { HI.erro = e.message || String(e); HI.d = null; }
+  HI.carregando = false; if (AD.tab === 'hist') admDraw();
+}
+function hiBuscar() { HI.q = document.getElementById('hiQ').value.trim(); HI.desde = document.getElementById('hiD').value; HI.origem = document.getElementById('hiO').value; HI.d = null; admDraw(); }
+function historicoHtml() {
+  if (!HI.d && !HI.carregando && !HI.erro) setTimeout(hiCarregar, 0);
+  const quando = t => { const d = new Date(t); return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
+  const ori = [['', 'Tudo'], ['app ADM', 'App ADM'], ['app coordenação', 'Coordenação'], ['planilha (à mão)', 'Planilha (à mão)'], ['controle', 'Controle']];
+  const lista = HI.erro ? `<div class="msg-err">⚠ ${esc(HI.erro)}</div>` : !HI.d ? '<div class="muted">Carregando…</div>' : !HI.d.length ? '<div class="muted">Nada encontrado.</div>'
+    : HI.d.map(h => `<div class="prow" style="flex-wrap:wrap"><div class="g" style="flex-basis:100%"><b>${esc(h.acao || '')}</b>
+        <span style="font-size:12px">${[h.evento, h.funcao, h.aba && !h.evento ? h.aba : ''].filter(Boolean).map(esc).join(' · ')}</span>
+        ${h.antes || h.depois ? `<span style="font-size:12px">${h.antes ? `<s class="muted">${esc(h.antes)}</s> → ` : ''}${esc(h.depois || '(vazio)')}</span>` : ''}
+        <span class="muted" style="font-size:12px">${esc(quando(h.em))} · ${esc(h.quem || h.email || '—')} · ${esc(h.origem || '')}</span></div></div>`).join('');
+  return `<div class="card"><h3 style="margin:0 0 6px;font-size:15px">🕘 Histórico de alterações</h3>
+    <div class="muted" style="font-size:12px">Tudo o que muda a escala pelo app (ADM e coordenação), as ações do ADM e as edições feitas à mão nas abas da escala (estas aparecem em até 10 minutos).</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:end">
+      <label style="flex:2;min-width:180px">Buscar (nome, evento, função…)<input id="hiQ" value="${esc(HI.q)}" onkeydown="if(event.key==='Enter')hiBuscar()"></label>
+      <label style="flex:1;min-width:140px">Desde<input id="hiD" type="date" value="${esc(HI.desde)}"></label>
+      <label style="flex:1;min-width:140px">Por onde<select id="hiO">${ori.map(([v, l]) => `<option value="${v}" ${HI.origem === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <button class="btn pri" onclick="hiBuscar()">Buscar</button></div></div>
+    <div class="card">${lista}</div>`;
+}
 /* ----- 🗑 Exclusões (ADM): tudo que se apaga passa pela Lixeira (dá para restaurar) ----- */
 const EX = { tipo: 'evento', q: '', d: null, carregando: false, erro: '' };
 async function exCarregar() {
@@ -1786,7 +1813,7 @@ function admDraw() {
   const D = AD.d, app = document.getElementById('app');
   const nChat = AD.chat ? AD.chat.naoLidas : 0;
   const nCont = (D.contestacoes || []).filter(c => c.status === 'ABERTA' || c.status === 'EM ANÁLISE').length;
-  const tabs = [['reg', 'Registros'], ['links', 'Links de check-in'], ['chat', '💬 Atendimento' + (nChat ? ` (${nChat})` : '')], ['grade', '🗓 Grade do mês'], ['escala', 'Escala'], ['coordg', '🧾 Cadastro'], ['acessos', '🔐 Acessos'], ['cont', '💰 Contestações' + (nCont ? ` (${nCont})` : '')], ['conv', '📣 Convocação'], ['fech', '🧾 Fechamento'], ['exc', '🗑 Exclusões'], ['regra', '⚙ Configurações']];
+  const tabs = [['reg', 'Registros'], ['links', 'Links de check-in'], ['chat', '💬 Atendimento' + (nChat ? ` (${nChat})` : '')], ['grade', '🗓 Grade do mês'], ['escala', 'Escala'], ['coordg', '🧾 Cadastro'], ['acessos', '🔐 Acessos'], ['cont', '💰 Contestações' + (nCont ? ` (${nCont})` : '')], ['conv', '📣 Convocação'], ['fech', '🧾 Fechamento'], ['exc', '🗑 Exclusões'], ['hist', '🕘 Histórico'], ['regra', '⚙ Configurações']];
   let body = '';
   if (AD.tab === 'chat') {
     const C = AD.chat || { conversas: [], msgs: [], ativo: true };
@@ -1873,8 +1900,8 @@ function admDraw() {
     const nivelTxt = { ADMIN: '👑 Administrador', COORDENADOR: '🧭 Coordenador', 'TÉCNICO': '👤 Técnico' };
     const grupo = n => L.filter(x => x.nivel === n);
     const linha = u => { const i = L.indexOf(u); return `<div class="prow" style="flex-wrap:wrap;${u.ativo ? '' : 'opacity:.55'}"><div class="g" style="flex-basis:100%"><b>${esc(u.nome)}${u.ativo ? '' : ' · desativado'}</b><span class="muted" style="font-size:12px">${esc(u.email)}${u.pessoa && u.pessoa !== u.nome ? ' · na escala: ' + esc(u.pessoa) : ''}${u.celFmt ? ' · ' + esc(u.celFmt) : ''}</span>
-        ${u.nivel === 'COORDENADOR' ? `<span style="font-size:12px">Pode ver: ${u.perms.map(k => esc((PERM.find(p => p[0] === k) || [k, k])[1])).join(', ')}</span>` : ''}
-        <span style="font-size:12px;color:${u.temSenha ? 'var(--accent)' : 'var(--amber)'}">${u.temSenha ? '✅ senha criada' + (u.ultimo ? ' · último acesso ' + esc(u.ultimo) : '') : '⏳ ainda não criou a senha'}</span></div>
+        ${u.nivel === 'COORDENADOR' ? `<span style="font-size:12px">Pode ver: ${u.perms.map(k => esc((PERM.find(p => p[0] === k) || [k, k])[1])).join(', ')}</span><span style="font-size:12px">Setores na escala: ${(u.setores || []).map(x => ({ video: 'Vídeo', som: 'Som', luz: 'Luz' })[x]).join(', ') || '<span style="color:var(--amber)">nenhum (só coordenador, posto, montador e carregador)</span>'}</span>` : ''}
+        <span style="font-size:12px;color:${u.temSenha || u.ultimo ? 'var(--accent)' : 'var(--amber)'}">${u.ultimo ? '✅ último acesso ' + esc(u.ultimo) : u.temSenha ? '✅ senha antiga da escala criada' : '⏳ ainda não entrou'}</span></div>
         <button class="btn" onclick="AC.edit=window.AACS[${i}].email;AC.convite=null;admDraw();window.scrollTo(0,0)">✏️ Editar</button>
         <button class="btn" onclick="acsConvite(${i})">📲 Convite</button>
         ${u.temSenha ? `<button class="btn" onclick="acsAcao('adm_acesso_reset',${i})" title="Apaga a senha: no próximo acesso a pessoa cria outra pelo código no e-mail">🔑 Zerar senha</button>` : ''}
@@ -1887,6 +1914,9 @@ function admDraw() {
         <label>Nível<select id="acL">${['ADMIN', 'COORDENADOR', 'TÉCNICO'].map(n => `<option value="${n}" ${F.nivel === n ? 'selected' : ''}>${nivelTxt[n]}</option>`).join('')}</select></label>
         <div id="acPermBox" style="${F.nivel === 'COORDENADOR' ? '' : 'display:none'}"><label>O que o coordenador pode ver</label>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${PERM.map(([k, l]) => `<label style="display:flex;gap:6px;align-items:center;text-transform:none;font-size:14px;color:var(--text);margin:0;border:1px solid var(--line);border-radius:999px;padding:6px 12px"><input type="checkbox" class="acP" value="${k}" ${(F.perms || []).includes(k) ? 'checked' : ''} style="width:auto;margin:0">${l}</label>`).join('')}</div></div>
+        <div id="acSetBox" style="${F.nivel === 'COORDENADOR' ? '' : 'display:none'}"><label>Setor(es) que o coordenador altera na escala</label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${[['video', '🎬 Vídeo'], ['som', '🔊 Som'], ['luz', '💡 Luz']].map(([k, l]) => `<label style="display:flex;gap:6px;align-items:center;text-transform:none;font-size:14px;color:var(--text);margin:0;border:1px solid var(--line);border-radius:999px;padding:6px 12px"><input type="checkbox" class="acSt" value="${k}" style="width:auto;margin:0" ${(F.setores || []).includes(k) ? 'checked' : ''}> ${l}</label>`).join('')}</div>
+          <div class="muted" style="font-size:12px;margin-top:4px">Coordenador, coordenador de posto, montador de palco e carregador: qualquer coordenador altera. Técnico AV: Vídeo ou Som. Precisa também da permissão "escala".</div></div>
         <div id="acPesBox" style="${F.nivel === 'ADMIN' ? 'display:none' : ''}"><label>Nome na escala <span style="text-transform:none;font-weight:400">(como aparece na planilha; em branco = o nome acima)</span><input id="acS" list="dlEqA" value="${esc(F.pessoa || '')}" autocapitalize="characters"></label>
           <datalist id="dlEqA">${(D.equipe || []).map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
         <label>Celular (WhatsApp, para mandar o convite)<input id="acC" type="tel" inputmode="tel" value="${esc(F.celFmt || '')}" placeholder="(11) 99999-8888"></label>
@@ -1948,6 +1978,8 @@ function admDraw() {
       <div id="cgMsg"></div><button class="btn pri" style="margin-top:12px" id="cgGo">➕ Cadastrar coordenador</button></div>`;
   } else if (AD.tab === 'exc') {
     body = exclusoesHtml();
+  } else if (AD.tab === 'hist') {
+    body = historicoHtml();
   } else if (AD.tab === 'fech') {
     body = fechAdmHtml();
   } else if (AD.tab === 'conv') {
@@ -1997,12 +2029,12 @@ function admDraw() {
   }
   if (AD.tab === 'acessos') {
     const nv = document.getElementById('acL');
-    nv.onchange = () => { document.getElementById('acPermBox').style.display = nv.value === 'COORDENADOR' ? '' : 'none'; document.getElementById('acPesBox').style.display = nv.value === 'ADMIN' ? 'none' : ''; };
+    nv.onchange = () => { document.getElementById('acPermBox').style.display = document.getElementById('acSetBox').style.display = nv.value === 'COORDENADOR' ? '' : 'none'; document.getElementById('acPesBox').style.display = nv.value === 'ADMIN' ? 'none' : ''; };
     document.getElementById('acGo').onclick = async () => {
       const v = id => (document.getElementById(id) || {}).value || '';
       const at = document.getElementById('acA');
       const body = { acao: 'adm_acesso_salvar', email: v('acE'), nome: v('acN'), nivel: v('acL'), pessoa: v('acS'), cel: v('acC'),
-        perms: [...document.querySelectorAll('.acP:checked')].map(x => x.value), ativo: at ? at.checked : true };
+        perms: [...document.querySelectorAll('.acP:checked')].map(x => x.value), setores: [...document.querySelectorAll('.acSt:checked')].map(x => x.value), ativo: at ? at.checked : true };
       try { const r = await admPost(body); avisar('✅ ' + r.msg); AC.edit = null; AC.novo = null; AC.convite = r.convite; await admCarregar(); admDraw(); }
       catch (e) { AC.novo = Object.assign({}, body, { celFmt: body.cel }); document.getElementById('acMsg').innerHTML = `<div class="msg-err">⚠ ${esc(e.message || e)}</div>`; }
     };
@@ -2749,7 +2781,7 @@ async function grConfirmar(i, desfazer) {
   if (!confirm(desfazer ? 'Desfazer a confirmação da equipe de ' + e.nome + '? As vagas abertas voltam a aparecer.'
     : 'Confirmar a equipe de ' + e.nome + '?\n\nQuem está escalado fica como o time do evento e as ' + e.faltando + ' vaga(s) em aberto deixam de contar (aparecem como —). Se depois entrar um dia novo de operação, as vagas dele voltam a aparecer.')) return;
   try {
-    const res = await admPost({ acao: 'adm_grade_confirmar', aba: D.aba, row: e.row, evNome: e.nome, desfazer: !!desfazer });
+    const res = await grPost({ acao: 'adm_grade_confirmar', aba: D.aba, row: e.row, evNome: e.nome, desfazer: !!desfazer });
     if (res.erro) throw new Error(res.erro);
     avisar(desfazer ? 'Confirmação desfeita' : '✅ Equipe confirmada · ' + e.nome); await gradeCarregar();
   } catch (err) { avisar('⚠ ' + (err.message || err)); }
@@ -2770,14 +2802,59 @@ function grLista(i) {
   div.onclick = ev => { if (ev.target === div) div.remove(); };
   div.querySelectorAll('button[data-l]').forEach(b => b.onclick = async () => {
     try {
-      const res = await admPost({ acao: 'adm_grade_lista', aba: D.aba, row: e.row, evNome: e.nome, lista: b.dataset.l });
+      const res = await grPost({ acao: 'adm_grade_lista', aba: D.aba, row: e.row, evNome: e.nome, lista: b.dataset.l });
       if (res.erro) throw new Error(res.erro);
       div.remove(); avisar('✅ ' + b.dataset.l.replace(/\s+/g, ' ')); await gradeCarregar();
     } catch (err) { document.getElementById('grMsg').innerHTML = `<div class="msg-err">⚠ ${esc(err.message || err)}</div>`; }
   });
 }
 /* ADM: escalar / tirar pela grade */
+/** Alterações da grade: ADM direto; coordenação manda com o login (pede para entrar se precisar). */
+async function grPost(body) {
+  if (GR.modo !== 'cg') return admPost(body);
+  const b = Object.assign({}, body, { acao: body.acao.replace('adm_grade_', 'coord_grade_'), k: COORDG, s: lsGet('bt_sessao') || '' });
+  try { return await apiPost(b); }
+  catch (e) {
+    if (!/^LOGIN/.test(e.message || '')) throw e;
+    if (await grLogin()) return grPost(body);
+    throw new Error('Para alterar a escala, entre com a sua conta do BTLOG.');
+  }
+}
+function grLogin() {
+  return new Promise(ok => {
+    const div = document.createElement('div'); div.className = 'pm'; div.id = 'grLog'; div.style.cssText = 'display:grid;z-index:70';
+    div.innerHTML = `<div class="box" style="max-width:420px"><h3 style="margin:0 0 4px">Entrar para alterar a escala</h3>
+      <div class="muted" style="font-size:13px">Use a sua conta do BTLOG (mesmo e-mail e senha). Você altera só as funções do seu setor.</div>
+      <label>E-mail<input id="glE" type="email" inputmode="email" autocomplete="username" value="${esc(lsGet('bt_ult_email') || '')}"></label>
+      <label>Senha<input id="glS" type="password" autocomplete="current-password"></label>
+      <div id="glMsg"></div>
+      <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" style="flex:1;justify-content:center" id="glX">Cancelar</button><button class="btn pri" style="flex:1;justify-content:center" id="glGo">Entrar</button></div>
+      <div style="text-align:center;margin-top:10px"><a href="${BTLOG.site}" target="_blank" rel="noopener" style="color:var(--muted);font-size:12px">Criar conta ou recuperar a senha no BTLOG ↗</a></div></div>`;
+    document.body.appendChild(div);
+    const fim = v => { div.remove(); ok(v); };
+    document.getElementById('glX').onclick = () => fim(false);
+    const go = document.getElementById('glGo');
+    go.onclick = async () => {
+      const em = document.getElementById('glE').value.trim(); go.disabled = true; document.getElementById('glMsg').innerHTML = '<div class="muted" style="margin-top:8px">Aguarde…</div>';
+      try { const r = await loginBtlog(em, document.getElementById('glS').value); sessaoSalvar(r); lsSet('bt_ult_email', em); avisar('✅ Entrou como ' + r.nome); fim(true); }
+      catch (e) { go.disabled = false; document.getElementById('glMsg').innerHTML = `<div class="msg-err">⚠ ${esc(e.message || e)}</div>`; }
+    };
+    div.querySelectorAll('input').forEach(i => i.addEventListener('keydown', ev => { if (ev.key === 'Enter') go.click(); }));
+    setTimeout(() => document.getElementById(lsGet('bt_ult_email') ? 'glS' : 'glE').focus(), 50);
+  });
+}
+/** Coordenação logada: só abre a célula se a função for do setor dela (o servidor confere de novo). */
+function grPodeFuncao(role) {
+  if (GR.modo !== 'cg' || !lsGet('bt_sessao')) return true;
+  if (lsGet('bt_sessao_nivel') === 'ADMIN') return true;
+  const st = (GR.d.funcSetor || {})[role]; if (!st || st === 'livre') return true;
+  let meus = []; try { meus = JSON.parse(lsGet('bt_sessao_setores') || '[]'); } catch (e) {}
+  if (st.some(x => meus.includes(x))) return true;
+  avisar('🔒 ' + role + ' é do setor de ' + st.map(x => ({ video: 'Vídeo', som: 'Som', luz: 'Luz' })[x]).join(' / ') + '. Só esse setor (ou a administração) altera.');
+  return false;
+}
 function grEditar(i, j, dia) {
+  if (!grPodeFuncao(GR.d.eventos[i].roles[j].role)) return;
   const D = GR.d, e = D.eventos[i], r = e.roles[j], cell = r.cells[dia - 1], nomes = grNomes(cell);
   const old = document.getElementById('grEdit'); if (old) old.remove();
   const div = document.createElement('div'); div.id = 'grEdit';
@@ -2802,7 +2879,7 @@ async function grEscalar(i, j, dia, force) {
   const days = document.getElementById('grTodos').checked ? e.ativos.slice() : [dia];
   msg.innerHTML = '<div class="muted" style="margin-top:8px">Gravando…</div>';
   try {
-    const res = await admPost({ acao: 'adm_grade_escalar', aba: D.aba, row: e.row, evNome: e.nome, role: r.role, name: nome, days, force });
+    const res = await grPost({ acao: 'adm_grade_escalar', aba: D.aba, row: e.row, evNome: e.nome, role: r.role, name: nome, days, force });
     if (res.erro) throw new Error(res.erro);
     if (res.ok === false && res.conflicts && res.conflicts.length) {
       const lst = res.conflicts.map(c => `dia ${c.day}: ${c.evento} (${c.role})`).join('\n');
@@ -2835,7 +2912,7 @@ function grFase(i, dia) {
     const ate = +document.getElementById('grAte').value, days = []; for (let x = dia; x <= ate; x++) days.push(x);
     const msg = document.getElementById('grMsg'); msg.innerHTML = '<div class="muted" style="margin-top:8px">Gravando…</div>';
     try {
-      const res = await admPost({ acao: 'adm_grade_fase', aba: D.aba, row: e.row, evNome: e.nome, days, fase: b.dataset.f });
+      const res = await grPost({ acao: 'adm_grade_fase', aba: D.aba, row: e.row, evNome: e.nome, days, fase: b.dataset.f });
       if (res.erro) throw new Error(res.erro);
       div.remove(); avisar('✅ Operação atualizada' + (res.msg ? ' · ' + res.msg : '')); await gradeCarregar();
     } catch (err) { msg.innerHTML = `<div class="msg-err">⚠ ${esc(err.message || err)}</div>`; }
@@ -2857,7 +2934,7 @@ function grStatus(i) {
   div.onclick = ev => { if (ev.target === div) div.remove(); };
   div.querySelectorAll('button[data-s]').forEach(b => b.onclick = async () => {
     try {
-      const res = await admPost({ acao: 'adm_grade_status', aba: D.aba, row: e.row, evNome: e.nome, status: b.dataset.s });
+      const res = await grPost({ acao: 'adm_grade_status', aba: D.aba, row: e.row, evNome: e.nome, status: b.dataset.s });
       if (res.erro) throw new Error(res.erro);
       div.remove(); avisar('✅ Status: ' + b.dataset.s); await gradeCarregar();
     } catch (err) { document.getElementById('grMsg').innerHTML = `<div class="msg-err">⚠ ${esc(err.message || err)}</div>`; }
@@ -2867,7 +2944,7 @@ async function grTirar(i, j, dia, x) {
   const D = GR.d, e = D.eventos[i], r = e.roles[j], nome = grNomes(r.cells[dia - 1])[x];
   if (!confirm('Tirar ' + nome + ' de ' + r.role + ' no dia ' + dia + '?')) return;
   try {
-    const res = await admPost({ acao: 'adm_grade_remover', aba: D.aba, row: e.row, evNome: e.nome, role: r.role, name: nome, days: [dia] });
+    const res = await grPost({ acao: 'adm_grade_remover', aba: D.aba, row: e.row, evNome: e.nome, role: r.role, name: nome, days: [dia] });
     if (res.erro) throw new Error(res.erro);
     document.getElementById('grEdit').remove(); avisar('Removido'); await gradeCarregar();
   } catch (err) { avisar('⚠ ' + (err.message || err)); }
@@ -2891,7 +2968,7 @@ async function admCadEditar(i) {
 /* ----- login com e-mail e senha (endereço do app sem nada depois) ----- */
 const SEMPARAM = !location.search || location.search === '?';
 const diaSem = iso => ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'][new Date(iso + 'T12:00:00').getDay()];
-function sessaoSalvar(r) { lsSet('bt_sessao', r.s); lsSet('bt_sessao_nome', r.nome); lsSet('bt_sessao_nivel', r.nivel); lsSet('bt_sessao_ctrl', (r.destino && r.destino.controle) || ''); lsSet('bt_sessao_app', (r.destino && r.destino.app) || ''); }
+function sessaoSalvar(r) { lsSet('bt_sessao_setores', JSON.stringify(r.setores || [])); lsSet('bt_sessao', r.s); lsSet('bt_sessao_nome', r.nome); lsSet('bt_sessao_nivel', r.nivel); lsSet('bt_sessao_ctrl', (r.destino && r.destino.controle) || ''); lsSet('bt_sessao_app', (r.destino && r.destino.app) || ''); }
 function sair() { ['bt_sessao', 'bt_sessao_nome', 'bt_sessao_nivel', 'bt_sessao_ctrl', 'bt_sessao_app'].forEach(k => lsSet(k, null)); try { Object.keys(localStorage).filter(k => k.indexOf('bt_cache_') === 0).forEach(k => localStorage.removeItem(k)); } catch (e) {} location.href = location.origin + location.pathname; }
 function barraSessao() {
   if (!lsGet('bt_sessao') || document.getElementById('barSes')) return;
@@ -2902,8 +2979,21 @@ function barraSessao() {
     `<button class="btn" style="padding:6px 10px;font-size:12px" onclick="if(confirm('Sair deste aparelho?'))sair()" title="${esc(lsGet('bt_sessao_nome') || '')}">⎋ Sair</button>`;
   const app = document.getElementById('app'); app.parentNode.insertBefore(b, app);
   // confere a sessão sem atrasar a tela: se foi desativada ou a senha foi zerada, volta para o login
-  apiGet({ f: 'sessao', s: lsGet('bt_sessao') }).then(d => { if (d.destino) { lsSet('bt_sessao_app', d.destino.app || ''); lsSet('bt_sessao_ctrl', d.destino.controle || ''); } })
+  apiGet({ f: 'sessao', s: lsGet('bt_sessao') }).then(d => { if (d.setores) lsSet('bt_sessao_setores', JSON.stringify(d.setores)); if (d.destino) { lsSet('bt_sessao_app', d.destino.app || ''); lsSet('bt_sessao_ctrl', d.destino.controle || ''); } })
     .catch(e => { if (/SESSAO/.test(e.message || '')) sair(); });
+}
+/* ---------- Etapa 3: o login é a conta do BTLOG (mesmo e-mail e senha) ---------- */
+const BTLOG = { auth: 'https://stsqoukejyeodtydxycg.supabase.co/auth/v1/token?grant_type=password', site: 'https://btlog.basetecnicalog.com.br/' };
+async function loginBtlog(email, senha) {
+  let r, d;
+  try { r = await fetch(BTLOG.auth, { method: 'POST', credentials: 'omit', headers: { apikey: ESP.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: senha }) }); d = await r.json(); }
+  catch (e) { throw semRedeErr(); }
+  if (r.ok && d.access_token) return apiPost({ acao: 'auth_btlog', jwt: d.access_token });
+  const t = JSON.stringify(d || {});
+  if (/confirm/i.test(t)) throw new Error('Confirme o seu e-mail (abra o link que chegou do BTLOG) e tente de novo.');
+  // ainda sem conta no BTLOG: aceita a senha antiga da escala enquanto todos migram
+  try { const v = await apiPost({ acao: 'auth_login', email, senha }); v.antiga = true; return v; }
+  catch (e2) { throw new Error('E-mail ou senha incorretos. Use a mesma conta do BTLOG.'); }
 }
 async function initLogin() {
   document.title = 'Entrar · ' + VIS.nome;
@@ -2919,8 +3009,8 @@ async function initLogin() {
   const tela = () => {
     app.innerHTML = `<header>${logoHtml()}<div><h1 data-vis="nome">${esc(VIS.nome)}</h1><div class="sub" data-vis="sub">${esc(VIS.sub)}</div></div></header>
       ${faixaTema()}
-      <div class="card" style="max-width:440px;margin:0 auto"><h3 style="margin:0 0 4px">${L.passo === 'senha' ? 'Entrar' : L.passo === 'email' ? 'Primeiro acesso / esqueci a senha' : 'Criar senha'}</h3>
-        <div class="muted" style="font-size:13px">${L.passo === 'senha' ? 'Use o e-mail cadastrado pela administração.' : L.passo === 'email' ? 'Digite seu e-mail: enviamos um código para você criar a sua senha.' : 'Digite o código que chegou no seu e-mail (confira o spam) e escolha uma senha.'}</div>
+      <div class="card" style="max-width:440px;margin:0 auto"><h3 style="margin:0 0 4px">${L.passo === 'senha' ? 'Entrar com a conta do BTLOG' : L.passo === 'email' ? 'Primeiro acesso / esqueci a senha' : 'Criar senha'}</h3>
+        <div class="muted" style="font-size:13px">${L.passo === 'senha' ? 'Use o mesmo e-mail e a mesma senha do BTLOG. O que você pode ver e alterar aqui é definido pela administração.' : L.passo === 'email' ? 'Digite seu e-mail: enviamos um código para você criar a sua senha.' : 'Digite o código que chegou no seu e-mail (confira o spam) e escolha uma senha.'}</div>
         <div class="pm" style="position:static;display:block;background:none;padding:0">
           <label>E-mail<input id="lgE" type="email" inputmode="email" autocomplete="username" value="${esc(L.email)}" ${L.passo === 'codigo' ? 'readonly style="opacity:.7"' : ''}></label>
           ${L.passo === 'senha' ? '<label>Senha<input id="lgS" type="password" autocomplete="current-password"></label>' : ''}
@@ -2928,16 +3018,23 @@ async function initLogin() {
         </div>
         <div id="lgMsg">${L.msg}</div>
         <button class="btn pri big" style="width:100%;justify-content:center;margin-top:14px" id="lgGo">${L.passo === 'senha' ? 'Entrar' : L.passo === 'email' ? '📧 Enviar código' : '✓ Criar senha e entrar'}</button>
-        <div style="text-align:center;margin-top:14px"><a href="#" id="lgTroca" style="color:var(--muted);font-size:13px">${L.passo === 'senha' ? 'Primeiro acesso / esqueci a senha' : '← Voltar para entrar com senha'}</a></div></div>
+        <div style="text-align:center;margin-top:14px">${L.passo === 'senha' ? `<a href="${BTLOG.site}" target="_blank" rel="noopener" style="color:var(--muted);font-size:13px">Criar conta ou recuperar a senha no BTLOG ↗</a>` : '<a href="#" id="lgTroca" style="color:var(--muted);font-size:13px">← Voltar para entrar com senha</a>'}</div></div>
       <div class="foot">Técnicos: a sua agenda também abre pelo link que você recebe no WhatsApp.</div>`;
     const go = document.getElementById('lgGo'), val = id => (document.getElementById(id) || {}).value || '';
-    document.getElementById('lgTroca').onclick = ev => { ev.preventDefault(); L.email = val('lgE'); L.msg = ''; L.passo = L.passo === 'senha' ? 'email' : 'senha'; tela(); };
-    const entrar = r => { sessaoSalvar(r); lsSet('bt_ult_email', L.email); location.replace(r.destino.app); };
+    if (document.getElementById('lgTroca')) document.getElementById('lgTroca').onclick = ev => { ev.preventDefault(); L.email = val('lgE'); L.msg = ''; L.passo = L.passo === 'senha' ? 'email' : 'senha'; tela(); };
+    const entrar = r => {
+      sessaoSalvar(r); lsSet('bt_ult_email', L.email);
+      if (r.antiga) {   // entrou com a senha antiga da escala: avisa para criar a conta no BTLOG
+        document.getElementById('lgMsg').innerHTML = `<div class="msg-ok" style="margin-top:12px">Entrou com a senha antiga da escala. Crie a sua conta no <a href="${BTLOG.site}" target="_blank" rel="noopener">BTLOG</a> com este mesmo e-mail: em breve o login será só por lá.</div>`;
+        setTimeout(() => location.replace(r.destino.app), 4500); return;
+      }
+      location.replace(r.destino.app);
+    };
     const erro = e => { go.disabled = false; document.getElementById('lgMsg').innerHTML = `<div class="msg-err">⚠ ${esc(e.message || e)}</div>`; };
     go.onclick = async () => {
       L.email = val('lgE').trim(); go.disabled = true; document.getElementById('lgMsg').innerHTML = '<div class="muted" style="margin-top:10px">Aguarde…</div>';
       try {
-        if (L.passo === 'senha') entrar(await apiPost({ acao: 'auth_login', email: L.email, senha: val('lgS') }));
+        if (L.passo === 'senha') entrar(await loginBtlog(L.email, val('lgS')));
         else if (L.passo === 'email') { const r = await apiPost({ acao: 'auth_codigo', email: L.email }); L.passo = 'codigo'; L.msg = `<div class="msg-ok" style="margin-top:12px">${esc(r.msg)}</div>`; tela(); }
         else { if (val('lgS') !== val('lgS2')) throw new Error('As duas senhas não são iguais.'); entrar(await apiPost({ acao: 'auth_senha', email: L.email, codigo: val('lgC'), senha: val('lgS') })); }
       } catch (e) { erro(e); }
