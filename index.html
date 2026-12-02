@@ -376,7 +376,22 @@ async function apiGet(params) {
   if (params.k) { params.cg = params.k; delete params.k; }
   return pedirJson(API + '?' + new URLSearchParams(Object.assign(params, { _: Date.now() })), { credentials: 'omit', cache: 'no-store' });
 }
+/* ---------- Etapa 2 (módulo 1): check-in, check-out e chat gravam na função do Supabase; se ela mandar (ou cair), vai para a planilha como antes ---------- */
+const NUV = { url: 'https://stsqoukejyeodtydxycg.supabase.co/functions/v1/escala', acoes: new Set(['checkin', 'checkout', 'chat_enviar']), st: null };
+async function nuvemPost(body) {
+  try {
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 12000);
+    const r = await fetch(NUV.url, { method: 'POST', credentials: 'omit', signal: ac.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    clearTimeout(tm);
+    const d = await r.json();
+    return d && !d.__planilha ? d : null;
+  } catch (e) { return null; }
+}
 async function apiPost(body) {
+  if (NUV.acoes.has(body.acao)) {
+    const n = await nuvemPost(body);
+    if (n) { try { localStorage.setItem('esc_sujo', String(Date.now())); } catch (e) { /* ignora */ } if (n.erro) throw new Error(n.erro); return n; }
+  }
   const d = await pedirJson(API, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
   try { localStorage.setItem('esc_sujo', String(Date.now())); } catch (e) { /* ignora */ }
   return d;
@@ -1375,6 +1390,34 @@ function admCsv() {
   a.download = 'horarios' + (ev ? '-' + norm(ev.nome).replace(/[^A-Z0-9]+/g, '-').toLowerCase() : '') + '.csv';
   document.body.appendChild(a); a.click(); a.remove();
 }
+/* ----- ⚙ Configurações → Servidor (Supabase) e modo planilha (contingência) ----- */
+function nuvemCardHtml() {
+  const st = NUV.st;
+  if (!st) return `<div class="card"><h3 style="margin:0 0 6px;font-size:15px">☁️ Servidor</h3><div class="muted" style="font-size:12px">Carregando…</div></div>`;
+  if (st.erro) return `<div class="card"><h3 style="margin:0 0 6px;font-size:15px">☁️ Servidor</h3><div class="msg-err">⚠ ${esc(st.erro)}</div></div>`;
+  const plan = st.modo === 'planilha';
+  return `<div class="card" ${plan ? 'style="border-color:#e8590c"' : ''}><h3 style="margin:0 0 6px;font-size:15px">☁️ Servidor ${plan ? '— <span style="color:#e8590c">MODO PLANILHA</span>' : ''}</h3>
+    <div class="muted" style="font-size:12px">${!st.ativa ? 'O Supabase ainda não está ligado para os horários e o chat: tudo grava na planilha.'
+      : plan ? 'Contingência ligada: check-in, check-out e chat estão gravando só na planilha. Ao voltar ao normal, o que foi feito na planilha sobe para o Supabase e se junta pelo ID, sem duplicar.'
+      : 'Normal: check-in, check-out e chat gravam no Supabase (mais rápido) e a planilha recebe a cópia em segundos. Se o Supabase falhar, o app grava na planilha sozinho.'}</div>
+    ${st.pendente ? `<div class="msg-err" style="margin-top:8px">⚠ Sincronia pendente com o Supabase (tenta de novo a cada 10 min): ${esc(st.pendente)}</div>` : ''}
+    ${st.conflitos ? `<div class="muted" style="font-size:12px;margin-top:8px">${st.conflitos} linha(s) alterada(s) ao mesmo tempo na planilha e no Supabase nos últimos 7 dias (ficou a do Supabase).</div>` : ''}
+    <div id="nMsg"></div>
+    ${st.ativa ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${plan
+      ? '<button class="btn pri" id="nNormal">Voltar ao normal (Supabase)</button>'
+      : '<button class="btn" id="nPlan">Ligar modo planilha (contingência)</button>'}</div>` : ''}</div>`;
+}
+async function nuvemCardLigar() {
+  if (!NUV.st) { try { NUV.st = await admPost({ acao: 'adm_nuvem_modo' }); } catch (e) { NUV.st = { erro: e.message || String(e) }; } if (AD.tab === 'regra') admDraw(); return; }
+  const trocar = async (modo, txt) => {
+    if (!confirm(txt)) return;
+    const m = document.getElementById('nMsg'); m.innerHTML = '<div class="muted" style="margin-top:8px">Aguarde…</div>';
+    try { NUV.st = await admPost({ acao: 'adm_nuvem_modo', modo }); avisar(modo === 'planilha' ? '✅ Modo planilha ligado' : '✅ De volta ao normal'); admDraw(); }
+    catch (e) { m.innerHTML = `<div class="msg-err">⚠ ${esc(e.message || e)}</div>`; }
+  };
+  const p = document.getElementById('nPlan'); if (p) p.onclick = () => trocar('planilha', 'Ligar o modo planilha? Check-in, check-out e chat passam a gravar só na planilha até você voltar ao normal.');
+  const n = document.getElementById('nNormal'); if (n) n.onclick = () => trocar('normal', 'Voltar ao normal? O que foi feito na planilha sobe para o Supabase (junta pelo ID, sem duplicar).');
+}
 /* ----- ⚙ Configurações → Aparência ----- */
 const CORES_VIS = [['#c8161d', 'Vermelho bt'], ['#1d5fd0', 'Azul (Central Operacional)'], ['#18834a', 'Verde'], ['#e8590c', 'Laranja'], ['#6a4bc4', 'Roxo'], ['#0f7f86', 'Petróleo'], ['#d6336c', 'Rosa'], ['#495057', 'Grafite']];
 const VE = { d: null };   // rascunho da aparência
@@ -1923,7 +1966,7 @@ function admDraw() {
   } else {
     const c = D.cfg; window.ALC = D.locais;
     const nomesLocais = [...new Set(D.eventos.map(e => e.local).filter(Boolean))].sort();
-    body = visualCardHtml() + `<div class="card"><h3 style="margin:0 0 6px;font-size:15px">Regra da diária</h3>
+    body = nuvemCardHtml() + visualCardHtml() + `<div class="card"><h3 style="margin:0 0 6px;font-size:15px">Regra da diária</h3>
       <div class="muted" style="font-size:12px">Horas corridas, sem desconto de almoço. Até a diária = 1 diária; passou = horas adicionais; se as horas adicionais passarem do limite, vira outra diária.</div>
       <div class="pm" style="position:static;display:block;background:none;padding:0"><label>Horas de uma diária<input id="rB" type="number" step="0.5" value="${c.base}"></label>
       <label>Horas adicionais máximas antes de virar outra diária (horas, ex.: 5.5 = 5h30)<input id="rL" type="number" step="0.25" value="${c.limite}"></label>
@@ -2002,7 +2045,7 @@ function admDraw() {
     }
   }
   if (AD.tab === 'regra') {
-    visualCardLigar();
+    visualCardLigar(); nuvemCardLigar();
     document.getElementById('rGo').onclick = async () => {
       try { await admPost({ acao: 'adm_regra', base: document.getElementById('rB').value, limite: document.getElementById('rL').value, exigir: document.getElementById('rX').checked, chat: document.getElementById('rC').checked, prazoH: document.getElementById('rP').value }); avisar('✅ Regra salva.'); await admCarregar(); admDraw(); } catch (e) { alert(e.message || e); }
     };
