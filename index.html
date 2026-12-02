@@ -247,6 +247,7 @@ const tIso = () => { const t = new Date(); return `${t.getFullYear()}-${String(t
 
 async function fetchAg() {
   if (!TOKEN) throw new Error('Link incompleto. Peça o seu link individual para a coordenação.');
+  if (!S.espTentou) { S.espTentou = true; const e = await espLer('agenda:' + TOKEN); if (e && e.entries) { setTimeout(() => refresh(false), 3000); return e; } }
   const r = await fetch(API + '?f=json&t=' + encodeURIComponent(TOKEN) + '&_=' + Date.now(), { credentials: 'omit', cache: 'no-store' });
   if (!r.ok) throw new Error('Não consegui carregar a agenda agora (erro ' + r.status + '). Tente de novo em instantes.');
   const d = await r.json();
@@ -342,14 +343,43 @@ async function pedirJson(url, op) {
   let d; try { d = await r.json(); } catch (e) { throw semRedeErr(); }      // o Google devolveu página de erro (sobrecarga)
   if (d.erro) throw new Error(d.erro); return d;
 }
+/* ---------- Espelho no Supabase (migração, etapa 1): abre rápido com a cópia e confere com o servidor logo depois ---------- */
+const ESP = { url: 'https://stsqoukejyeodtydxycg.supabase.co/rest/v1/rpc/esc_ler', key: 'sb_publishable_Xa-2IkEFf-5Db-XdKupZPA_Pawtoo_m', usados: new Set(), maxIdade: 20 * 60000 };
+function espSujo() { try { return Date.now() - (+localStorage.getItem('esc_sujo') || 0) < 10 * 60000; } catch (e) { return false; } }
+async function espLer(chave, token) {
+  const tipo = chave.split(':')[0];   // grade: só a 1ª leitura de qualquer mês (as seguintes vão ao servidor)
+  if (ESP.usados.has(chave) || ESP.usados.has(tipo + ':*') || espSujo()) return null;   // só na 1ª leitura da página e nunca logo depois de gravar algo
+  ESP.usados.add(chave); if (/^grade-/.test(tipo)) ESP.usados.add(tipo + ':*');
+  try {
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 2500);
+    const r = await fetch(ESP.url, { method: 'POST', credentials: 'omit', signal: ac.signal,
+      headers: { apikey: ESP.key, Authorization: 'Bearer ' + ESP.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_chave: chave, p_token: token || null }) });
+    clearTimeout(tm);
+    if (!r.ok) return null;
+    const j = await r.json();
+    if (!j || !j.dados || j.dados.erro || Date.now() - j.em > ESP.maxIdade) return null;
+    j.dados.__espelho = j.em; return j.dados;
+  } catch (e) { return null; }
+}
+function espChave(p) {
+  const k = p.k || p.cg;
+  if (p.f === 'ponto' && p.e && Object.keys(p).length === 2) return ['evento:' + p.e];
+  if (p.f === 'grade' && p.a) return ['grade-adm:' + (p.mes || ''), p.a];
+  if (p.f === 'grade' && k) return ['grade-coord:' + (p.mes || ''), k];
+  return null;
+}
 async function apiGet(params) {
   params = Object.assign({}, params);
+  const ck = espChave(params);
+  if (ck) { const d = await espLer(ck[0], ck[1]); if (d) return d; }
   if (params.c) { params.rc = params.c; delete params.c; }   // o Apps Script não aceita um parâmetro chamado "c" na URL
   if (params.k) { params.cg = params.k; delete params.k; }
   return pedirJson(API + '?' + new URLSearchParams(Object.assign(params, { _: Date.now() })), { credentials: 'omit', cache: 'no-store' });
 }
 async function apiPost(body) {
-  return pedirJson(API, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+  const d = await pedirJson(API, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+  try { localStorage.setItem('esc_sujo', String(Date.now())); } catch (e) { /* ignora */ }
+  return d;
 }
 /* ---------- 📣 ALERTA DA COORDENAÇÃO: notificação no celular (toca e vibra mesmo com o app fechado) ---------- */
 const ALS = { sub: null, ok: false, suportado: 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window, msg: '' };
@@ -1090,6 +1120,7 @@ async function initEvento() {
   }
   const recarregar = async () => { try { d = await apiGet({ f: 'ponto', e: EV }); lsSet('ev_' + EV, JSON.stringify(d)); } catch (e) { /* mantém */ } draw(); };
   window.RECARREGAR_EV = recarregar;
+  if (d && d.__espelho) setTimeout(recarregar, 3000);   // abriu pela cópia rápida: confere com o servidor
   const ev = d.evento; document.title = 'Check-in · ' + ev.nome;
   // aberto pela câmera do celular (link do QR com &qr=): confere na hora e guarda o passe
   if (QR_URL) {
@@ -2276,7 +2307,8 @@ async function initAdm() {
     const novo = JSON.stringify(AD.d); try { localStorage.setItem(ck, novo); } catch (e) { /* cheio: ignora */ }
     const digitando = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
     AD.velho = false;
-    if ((novo !== velho || velho) && !digitando && !admSubtela()) admDraw(); else { const v = document.getElementById('admVelho'); if (v) v.remove(); }
+    // 1ª abertura (sem cache) sempre desenha, mesmo com ?tab=grade
+    if (!velho || ((novo !== velho || velho) && !digitando && !admSubtela())) admDraw(); else { const v = document.getElementById('admVelho'); if (v) v.remove(); }
     admChatCarregar();
   }
   catch (e) { if (!AD.d) document.getElementById('app').innerHTML = `<div class="empty">⚠ ${esc(e.message || e)}</div>`; }
@@ -2469,7 +2501,8 @@ async function gradeCarregar(mes) {
     if (GR.modo === 'cg') p.k = COORDG; else p.a = ADM;
     const d = await apiGet(p);
     if (d.erro) throw new Error(d.erro);
-    if (!GR.prefOk) { GR.prefOk = true; if (d.pref) { grAplicarPref(d.pref); try { localStorage.setItem('bt_grade', JSON.stringify(grPrefObj())); } catch (e) {} } }
+    if (d.__espelho) setTimeout(() => gradeCarregar(), 3000);   // abriu pela cópia rápida: confere com o servidor
+    if (!GR.prefOk && !d.__espelho) { GR.prefOk = true; if (d.pref) { grAplicarPref(d.pref); try { localStorage.setItem('bt_grade', JSON.stringify(grPrefObj())); } catch (e) {} } }
     GR.d = d; GR.mes = d.aba; GR.t = Date.now();
   } catch (e) { const b = document.getElementById('gradeBox'); if (b && !GR.d) b.innerHTML = `<div class="card msg-err">⚠ ${esc(e.message || e)}</div>`; else avisar('⚠ ' + (e.message || e)); }
   GR.carregando = false;
@@ -2986,7 +3019,8 @@ async function initCoordG() {
   document.title = 'Coordenação';
   const ck = 'bt_cache_cg_' + COORDG.slice(-8);
   try { const c = JSON.parse(lsGet(ck) || 'null'); if (c && c.modo) { CG.d = c; cgDraw(); document.getElementById('load').style.display = 'none'; } } catch (e) { /* sem cache */ }
-  try { const d = await apiGet({ f: 'coordg', k: COORDG }); const novo = JSON.stringify(d); if (!CG.d || novo !== JSON.stringify(CG.d)) { CG.d = d; cgDraw(); } lsSet(ck, novo); }
+  try { const d = await apiGet({ f: 'coordg', k: COORDG }); const novo = JSON.stringify(d); if (!CG.d || novo !== JSON.stringify(CG.d)) { CG.d = d; cgDraw(); } lsSet(ck, novo);
+    if (d.__espelho) setTimeout(async () => { try { const d2 = await apiGet({ f: 'coordg', k: COORDG }); if (JSON.stringify(d2) !== JSON.stringify(CG.d)) { CG.d = d2; cgDraw(); } lsSet(ck, JSON.stringify(d2)); } catch (e) { /* mantém */ } }, 3000); }
   catch (err) { if (!CG.d) document.getElementById('app').innerHTML = `<div class="empty">⚠ ${esc(err.message || err)}</div>`; }
   document.getElementById('load').style.display = 'none';
   setInterval(async () => { if (document.hidden || document.activeElement && (document.activeElement.id === 'cgQ' || document.activeElement.id === 'alrTxt')) return; try { CG.d = await apiGet({ f: 'coordg', k: COORDG }); cgDraw(); } catch (e) {} }, 120000);
