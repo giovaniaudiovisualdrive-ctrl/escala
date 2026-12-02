@@ -22,6 +22,7 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 Inter,system-ui,sans-serif}
 /* dentro do painel principal (iframe): sem cabeçalho próprio */
+.odo-w{position:relative;display:flex;align-items:flex-end;gap:10px;width:max-content;max-width:100%}.odo-km{font-weight:700;font-size:15px;color:#e6e6e6;padding-bottom:6px}.odo{display:flex;gap:3px;padding:6px;border-radius:9px;background:#050506;box-shadow:inset 0 2px 8px #000,0 0 0 2px #2c2c30}.odo b{width:clamp(28px,9.5vw,44px);height:clamp(42px,14vw,60px);display:grid;place-items:center;font:700 clamp(24px,8.5vw,38px)/1 'Courier New',ui-monospace,monospace;color:#f4f4f4;border-radius:5px;background:linear-gradient(#0c0c0e,#2a2a2e 48%,#0c0c0e)}.odo b.z{color:#6c6c72}.odo b.u{background:linear-gradient(#cfcfcf,#fff 48%,#cfcfcf);color:#111}.odo-in{position:absolute;inset:0;width:100%!important;height:100%;opacity:0;font-size:16px;border:0;cursor:text;margin:0!important}.odo-w:focus-within .odo{box-shadow:inset 0 2px 8px #000,0 0 0 3px var(--accent)}.kmodo{border-radius:12px;padding:14px;margin-top:12px;background:radial-gradient(circle at 30% 0,#2a2a30,#0e0e10 70%);color:#fff}.kmodo>b{display:block;font-size:12px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:8px;color:#e6e6e6}.kmodo .muted{color:#c9c9c9}
 .gpend{opacity:.6;font-style:italic}.gsync{font-size:10px;margin-left:2px}
 .embed #app>header,.embed #barSes,.embed .foot{display:none!important}.embed2 #app>.tabs,.embed2 #app>div>.tabs{display:none!important}
 .wrap{max-width:760px;margin:0 auto;padding:20px 16px 48px}
@@ -320,6 +321,7 @@ function render(changed) {
   ${faixaTema()}
   ${instalavel() ? `<button class="btn" style="width:100%;justify-content:center;margin-bottom:14px" onclick="instalarAgenda()">📲 Instalar na tela inicial do celular</button>` : ''}
   <div id="ponto">${pontoCardHtml()}</div>
+  <div id="kmCard">${kmCardHtml()}</div>
   <div id="cacheCard">${cacheCardHtml()}</div>
   <div id="alertaCard">${alertaCardHtml()}</div>
   ${next ? `<div class="card next ${changed ? 'flash' : ''}"><div class="l">${next.from <= t ? 'Agora' : 'Próximo trabalho'}</div><h2>${esc(next.evento)}</h2>
@@ -1109,6 +1111,7 @@ async function loadPonto() {
     else S.ponto = { erro: e.message || String(e) };
   }
   const el = document.getElementById('ponto'); if (el) el.innerHTML = pontoCardHtml();
+  const kc = document.getElementById('kmCard'); if (kc) kc.innerHTML = kmCardHtml();
   if (S.ponto && S.ponto.coordena) alerta12h([].concat(...S.ponto.coordena.map(c => c.alertas || [])), 'ag');
 }
 
@@ -1319,6 +1322,167 @@ function historicoHtml() {
       <button class="btn pri" onclick="hiBuscar()">Buscar</button></div></div>
     <div class="card">${lista}</div>`;
 }
+/* ---------- 🚗 Deslocamento do motorista (agenda individual): odômetro ao sair de casa e ao chegar em casa ---------- */
+function kmBrl(v) { return 'R$ ' + (Number(v) || 0).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+function kmFmt(n) { return String(Math.round(+n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+function kmDec(n) { return String(n).replace('.', ','); }
+const KM_SIT = { 'EM ANDAMENTO': ['🚗 Em andamento', 'var(--amber)'], 'AGUARDANDO CONFERÊNCIA': ['⏳ Aguardando conferência', 'var(--amber)'], 'CONFERIDO': ['✅ Conferido', 'var(--ok)'], 'RECUSADO': ['✖ Recusado', 'var(--red)'] };
+function kmSitHtml(s) { const x = KM_SIT[s] || [s, 'var(--muted)']; return `<span style="font-size:12px;font-weight:700;color:${x[1]}">${esc(x[0])}</span>`; }
+/* odômetro com visual de painel de carro (6 ou 7 dígitos): o campo de digitar fica invisível por cima */
+function odoHtml(id) { return `<div class="odo-w"><div class="odo" id="${id}v"></div><span class="odo-km">km</span><input class="odo-in" id="${id}" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="7" autocomplete="off" aria-label="Odômetro em quilômetros"></div><div class="muted" style="font-size:12px;margin-top:6px">Toque no odômetro e digite os números como aparecem no painel.</div>`; }
+function odoLiga(id) {
+  const i = document.getElementById(id), v = document.getElementById(id + 'v'); if (!i || !v) return;
+  const des = () => { i.value = i.value.replace(/\D/g, '').slice(0, 7); const s = i.value.padStart(i.value.length > 6 ? 7 : 6, '0');
+    v.innerHTML = [...s].map((c, k) => `<b class="${k === s.length - 1 ? 'u' : ''}${k < s.length - i.value.length ? ' z' : ''}">${c}</b>`).join(''); };
+  i.oninput = des; des();
+}
+function kmCardHtml() {
+  const k = S.ponto && S.ponto.km; if (!k) return '';
+  window.KMD = k.dias;
+  const linhas = k.dias.map((d, i) => {
+    const r = d.reg, cab = `<div class="g"><b>${esc(d.evento)} · ${esc(d.diaBr)}</b>`;
+    if (!r) return `<div class="prow">${cab}<span class="muted" style="font-size:12px">Sem registro ainda${d.local ? ' · ' + esc(d.local) : ''}</span></div><button class="btn pri" onclick="kmAbrir(${i},'saida')">🚗 Saí de casa</button></div>`;
+    if (r.sit === 'EM ANDAMENTO') return `<div class="prow">${cab}<span class="muted" style="font-size:12px">Saída ${esc(r.hIn)} · odômetro ${kmFmt(r.odoIn)} km${r.est ? ' · ida e volta ~' + kmDec(r.est) + ' km' : ''}</span></div><button class="btn out" onclick="kmAbrir(${i},'chegada')">🏠 Cheguei em casa</button></div>`;
+    return `<div class="prow">${cab}<span class="muted" style="font-size:12px">${kmFmt(r.odoIn)} → ${kmFmt(r.odoOut)} km</span>${kmSitHtml(r.sit)}</div><div style="text-align:right;font-size:12px"><b>${r.km != null ? kmFmt(r.km) + ' km' : ''}</b><span class="muted" style="display:block">${r.valor ? kmBrl(r.valor) : ''}</span></div></div>`;
+  }).join('');
+  return `<div class="card ponto"><h3>🚗 Deslocamento (km)</h3><div class="muted" style="font-size:12px;margin-bottom:6px">Você é o motorista. Ao sair de casa, registre o odômetro com a foto; ao chegar em casa, registre de novo. A administração confere e calcula os km${k.valorKm ? ' (' + kmBrl(k.valorKm) + ' por km)' : ''}.</div>
+    ${linhas || '<div class="muted" style="font-size:13px">Nenhum dia seu como motorista agora.</div>'}</div>`;
+}
+const KMF = { foto: null };
+async function kmFotoLer(f) {
+  if (!f) return '';
+  if (f.lastModified && Date.now() - f.lastModified > 15 * 60000) throw new Error('Essa foto não foi tirada agora. Tire a foto do odômetro na hora.');
+  return new Promise((ok, no) => { const img = new Image(); img.onload = () => { const k = Math.min(1, 1000 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(img.src); ok(c.toDataURL('image/jpeg', .7)); };
+    img.onerror = () => no(new Error('Não consegui ler a foto. Tire de novo.')); img.src = URL.createObjectURL(f); });
+}
+function kmAbrir(i, tipo) {
+  const d = window.KMD[i], k = S.ponto.km, r = d.reg, el = document.getElementById('pm'); KMF.foto = null;
+  const casa = (r && r.partida) || k.casa || lsGet('km_casa') || '';
+  el.innerHTML = `<div class="box"><h3>${tipo === 'saida' ? '🚗 Saída de casa' : '🏠 Chegada em casa'}</h3><div class="muted" style="font-size:13px">${esc(d.evento)} · dia ${esc(d.diaBr)}</div>
+    ${tipo === 'saida' ? `<label>De onde você está saindo (endereço da sua casa)<input id="kmP" value="${esc(casa)}" placeholder="Rua, número, bairro, cidade" autocomplete="street-address"></label>`
+      : `<div class="qrok" style="margin:12px 0 0">Saída ${esc(r.hIn)} · odômetro <b>${kmFmt(r.odoIn)}</b> km</div>`}
+    <div class="kmodo"><b>Odômetro ${tipo === 'saida' ? 'na saída' : 'na chegada'}</b>${odoHtml('kmO')}</div>
+    <label>Foto do odômetro (tire agora)${k.foto ? '' : ' · opcional'}<input id="kmF" type="file" accept="image/*" capture="environment"></label><div id="kmPv" class="muted" style="font-size:12px"></div>
+    <label>Observação (opcional)<input id="kmObs" maxlength="200" placeholder="Ex.: levei a equipe, pedágio…"></label>
+    <div class="muted" style="font-size:12px;margin-top:6px">📍 A localização do celular vai junto, para conferir o trajeto.</div>
+    <div id="kmMsg"></div>
+    <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" style="flex:1;justify-content:center" onclick="closeP()">Cancelar</button><button class="btn pri" style="flex:1;justify-content:center" id="kmGo">Registrar</button></div></div>`;
+  el.style.display = 'grid'; odoLiga('kmO');
+  const msg = t => { document.getElementById('kmMsg').innerHTML = t ? `<div class="msg-err">⚠ ${esc(t)}</div>` : ''; };
+  document.getElementById('kmF').onchange = async ev => {
+    const pv = document.getElementById('kmPv'); KMF.foto = null; pv.textContent = 'Lendo a foto…';
+    try { KMF.foto = await kmFotoLer(ev.target.files[0]); pv.innerHTML = KMF.foto ? `<img src="${KMF.foto}" alt="Prévia" style="max-height:110px;border-radius:8px;margin-top:6px;display:block"> Foto pronta.` : ''; msg(''); }
+    catch (e) { ev.target.value = ''; pv.textContent = ''; msg(e.message || e); }
+  };
+  document.getElementById('kmGo').onclick = async () => {
+    const go = document.getElementById('kmGo'), odo = document.getElementById('kmO').value.replace(/\D/g, ''), obs = document.getElementById('kmObs').value.trim();
+    const partida = tipo === 'saida' ? document.getElementById('kmP').value.trim() : '';
+    if (tipo === 'saida' && partida.length < 5) return msg('Informe o endereço de onde você está saindo.');
+    if (!odo) return msg('Digite o odômetro.');
+    if (tipo === 'chegada' && +odo < r.odoIn) return msg('O odômetro da chegada precisa ser maior ou igual ao da saída (' + kmFmt(r.odoIn) + ' km).');
+    if (k.foto && !KMF.foto) return msg('Tire a foto do odômetro.');
+    go.disabled = true; go.textContent = 'Pegando o local…'; msg('');
+    const lc = await pegarLocal(10000); go.textContent = 'Enviando…';
+    const body = tipo === 'saida' ? { acao: 'km_partida', t: TOKEN, evento: d.key, dia: d.dia, partida, odo, foto: KMF.foto || '', loc: lc.loc || null, obs }
+      : { acao: 'km_chegada', t: TOKEN, id: r.id, odo, foto: KMF.foto || '', loc: lc.loc || null, obs };
+    try {
+      const res = await apiPost(body);
+      if (partida) lsSet('km_casa', partida);
+      KMF.foto = null; closeP(); avisar(res.msg || 'Registrado.'); loadPonto();
+    } catch (e) { go.disabled = false; go.textContent = 'Registrar'; msg(e.semRede ? 'Sem internet agora. Tente de novo quando tiver sinal.' : (e.message || e)); }
+  };
+}
+/* ---------- 🚗 Km (ADM): motoristas por evento, regra de valor e conferência dos deslocamentos ---------- */
+const KMA = { d: null, carregando: false, erro: '', de: '', ate: '', q: '', sit: '', ev: '' };
+async function kmaCarregar() {
+  KMA.carregando = true; KMA.erro = '';
+  try { const p = { f: 'km', a: ADM }; if (KMA.de) p.de = KMA.de; if (KMA.ate) p.ate = KMA.ate; KMA.d = await apiGet(p); }
+  catch (e) { KMA.erro = e.message || String(e); KMA.d = null; }
+  KMA.carregando = false; if (AD.tab === 'km') admDraw();
+}
+function kmaRegs() {
+  const q = norm(KMA.q || '');
+  return (KMA.d ? KMA.d.regs : []).filter(r => (!KMA.sit || r.sit === KMA.sit) && (!q || norm(r.nome).includes(q) || norm(r.evento).includes(q)));
+}
+async function kmaPost(body, ok) {
+  try { const r = await admPost(body); avisar(r.msg || 'Feito.'); if (ok) ok(r); else { KMA.d = null; admDraw(); } }
+  catch (e) { avisar('⚠ ' + (e.message || e)); }
+}
+function kmaRegra() {
+  kmaPost({ acao: 'adm_km_regra', valorKm: document.getElementById('kmaV').value, alertaKm: document.getElementById('kmaA').value, foto: document.getElementById('kmaF').checked });
+}
+function kmaMot(nome, on) {
+  const ev = KMA.d.eventos.find(e => e.key === KMA.ev); if (!ev) return;
+  const antes = ev.motoristas.slice(); ev.motoristas = on ? antes.concat(nome) : antes.filter(m => norm(m) !== norm(nome)); admDraw();
+  admPost({ acao: 'adm_km_motorista', key: ev.key, nome, on }).then(r => { ev.motoristas = r.mot || ev.motoristas; avisar(r.msg || 'Feito.'); admDraw(); })
+    .catch(e => { ev.motoristas = antes; avisar('⚠ ' + (e.message || e)); admDraw(); });
+}
+async function kmaFoto(i, lado) {
+  const r = window.KMR[i], el = document.getElementById('pm');
+  el.innerHTML = '<div class="box"><h3>Foto do odômetro</h3><div class="spin" style="margin:18px auto"></div></div>'; el.style.display = 'grid';
+  try { const f = await apiGet({ f: 'kmfoto', a: ADM, id: r.id, lado });
+    el.innerHTML = `<div class="box"><h3>${lado === 'c' ? 'Chegada' : 'Saída'} · ${esc(r.nome)}</h3><div class="muted" style="font-size:13px">${esc(r.evento)} · ${esc(r.diaBr)} · odômetro ${kmFmt(lado === 'c' ? r.odoOut : r.odoIn)} km</div>
+      <img src="${f.img}" alt="Foto do odômetro" style="max-width:100%;border-radius:10px;margin-top:10px"><button class="btn" style="width:100%;justify-content:center;margin-top:10px" onclick="closeP()">Fechar</button></div>`; }
+  catch (e) { el.innerHTML = `<div class="box"><div class="msg-err">⚠ ${esc(e.message || e)}</div><button class="btn" style="width:100%;justify-content:center;margin-top:10px" onclick="closeP()">Fechar</button></div>`; }
+}
+function kmaConf(i, sit) {
+  const r = window.KMR[i]; let km;
+  if (sit === 'ok') { km = prompt('Km a pagar para ' + r.nome + ' (' + r.diaBr + '). Pode ajustar:', r.km != null ? kmDec(r.km) : ''); if (km === null) return; }
+  if (sit === 'rec' && !confirm('Recusar o deslocamento de ' + r.nome + ' (' + r.diaBr + ')?')) return;
+  kmaPost({ acao: 'adm_km_conferir', id: r.id, sit, km: km === undefined ? '' : km });
+}
+function kmaChegada(i) {
+  const r = window.KMR[i], odo = prompt('Odômetro da chegada de ' + r.nome + ' (saída foi ' + kmFmt(r.odoIn) + ' km):', '');
+  if (odo) kmaPost({ acao: 'adm_km_chegada', id: r.id, odo });
+}
+function kmaApagar(i) { const r = window.KMR[i]; if (confirm('Apagar o registro de ' + r.nome + ' (' + r.diaBr + ')? Não dá para desfazer.')) kmaPost({ acao: 'adm_km_excluir', id: r.id }); }
+function kmaCsv() {
+  const q = v => { const s = String(v == null ? '' : v); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const L = [['DIA', 'NOME', 'EVENTO', 'OS', 'PARTIDA', 'ODÔMETRO SAÍDA', 'HORA SAÍDA', 'ODÔMETRO CHEGADA', 'HORA CHEGADA', 'KM', 'KM ESTIMADO', 'VALOR POR KM', 'VALOR', 'SITUAÇÃO', 'OBSERVAÇÕES', 'CONFERIDO POR'].join(';')];
+  kmaRegs().forEach(r => L.push([r.diaBr, r.nome, r.evento, r.os, r.partida, r.odoIn, r.hIn, r.odoOut, r.hOut, r.km != null ? kmDec(r.km) : '', r.est != null ? kmDec(r.est) : '', r.vkm != null ? kmDec(r.vkm) : '', r.valor != null ? kmDec(r.valor) : '', r.sit, r.obs, r.por].map(q).join(';')));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + L.join('\r\n')], { type: 'text/csv' })); a.download = 'deslocamentos-km.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+}
+function kmaHtml() {
+  if (!KMA.d && !KMA.carregando && !KMA.erro) setTimeout(kmaCarregar, 0);
+  if (KMA.erro) return `<div class="card"><div class="msg-err">⚠ ${esc(KMA.erro)}</div><button class="btn" style="margin-top:10px" onclick="KMA.erro='';admDraw()">Tentar de novo</button></div>`;
+  if (!KMA.d) return '<div class="card muted">Carregando…</div>';
+  const D = KMA.d, R = D.regra, regs = kmaRegs(); window.KMR = regs;
+  if (!KMA.ev || !D.eventos.some(e => e.key === KMA.ev)) KMA.ev = (D.eventos.find(e => e.motoristas.length) || D.eventos[0] || {}).key || '';
+  const ev = D.eventos.find(e => e.key === KMA.ev);
+  const tot = {}; regs.forEach(r => { if (r.sit === 'RECUSADO') return; const t = tot[r.nome] = tot[r.nome] || { n: r.nome, d: 0, km: 0, v: 0, pend: 0 }; t.d++; t.km += r.km || 0; t.v += r.valor || 0; if (r.sit !== 'CONFERIDO') t.pend++; });
+  const sits = [['', 'Todas'], ['AGUARDANDO CONFERÊNCIA', 'Aguardando conferência'], ['EM ANDAMENTO', 'Em andamento'], ['CONFERIDO', 'Conferidos'], ['RECUSADO', 'Recusados']];
+  return `<div class="card"><h3 style="margin:0 0 6px;font-size:15px">🚗 Deslocamento dos motoristas</h3>
+      <div class="muted" style="font-size:12px">Quem é motorista no evento registra, pela agenda dele, o odômetro ao sair de casa e ao chegar em casa (com foto e localização). Cada registro avisa a administração por e-mail e fica aqui para conferir. Km = chegada − saída; a estimativa (ida e volta, pelo Google Maps) é só para comparar.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:end">
+        <label style="flex:1;min-width:130px">Valor por km (R$)<input id="kmaV" inputmode="decimal" value="${esc(kmDec(R.valorKm || 0))}"></label>
+        <label style="flex:1;min-width:130px">Alerta acima de (km no dia)<input id="kmaA" type="number" min="10" max="5000" value="${esc(R.alertaKm)}"></label>
+        <label style="flex:2;min-width:180px;display:flex;gap:6px;align-items:center;text-transform:none;font-size:13px"><input id="kmaF" type="checkbox" style="width:auto;margin:0" ${R.foto ? 'checked' : ''}> Foto do odômetro obrigatória</label>
+        <button class="btn pri" onclick="kmaRegra()">Salvar regra</button></div></div>
+    <div class="card"><h3 style="margin:0 0 6px;font-size:15px">Motoristas por evento</h3>
+      <div class="muted" style="font-size:12px">Toque no nome para marcar ou tirar. Também dá para marcar pela 🗓 Grade do mês (no nome escalado, botão 🚗) — lá os coordenadores marcam nas funções do setor deles.</div>
+      <select style="margin-top:8px" onchange="KMA.ev=this.value;admDraw()">${D.eventos.map(e => `<option value="${esc(e.key)}" ${e.key === KMA.ev ? 'selected' : ''}>${esc(e.nome)} · ${esc(e.start)}${e.motoristas.length ? ' · 🚗 ' + e.motoristas.length : ''}</option>`).join('') || '<option>Nenhum evento nos próximos dias</option>'}</select>
+      ${ev ? `<div class="chips" style="margin-top:10px">${ev.escalados.map(n => { const on = ev.motoristas.some(m => norm(m) === norm(n)); return `<span class="chip" style="cursor:pointer;${on ? 'background:var(--accent);color:#fff;border-color:var(--accent)' : ''}" onclick="kmaMot(${esc(JSON.stringify(n))},${!on})">${on ? '🚗 ' : ''}${esc(n)}</span>`; }).join('') || '<span class="muted">Ninguém escalado ainda.</span>'}</div>` : ''}</div>
+    <div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">
+        <label style="flex:2;min-width:160px">Buscar (nome ou evento)<input id="kmaQ" value="${esc(KMA.q)}" oninput="KMA.q=this.value;clearTimeout(window.KMT);window.KMT=setTimeout(()=>{admDraw();const x=document.getElementById('kmaQ');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},350)"></label>
+        <label style="flex:1;min-width:150px">Situação<select onchange="KMA.sit=this.value;admDraw()">${sits.map(([v, l]) => `<option value="${esc(v)}" ${KMA.sit === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label style="flex:1;min-width:130px">De<input type="date" id="kmaDe" value="${esc(KMA.de || D.de)}"></label><label style="flex:1;min-width:130px">Até<input type="date" id="kmaAte" value="${esc(KMA.ate || D.ate)}"></label>
+        <button class="btn" onclick="KMA.de=document.getElementById('kmaDe').value;KMA.ate=document.getElementById('kmaAte').value;KMA.d=null;admDraw()">Ver período</button></div>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn" onclick="kmaCsv()">⬇ Baixar planilha (filtro atual)</button><button class="btn" onclick="KMA.d=null;admDraw()">↻ Atualizar</button></div></div>
+    <div class="card"><h3 style="margin:0 0 6px;font-size:15px">Totais por pessoa</h3>
+      ${Object.values(tot).sort((a, b) => a.n.localeCompare(b.n)).map(t => `<div class="prow"><div class="g"><b>${esc(t.n)}</b><span class="muted" style="font-size:12px">${t.d} dia(s)${t.pend ? ` · <span style="color:var(--amber)">${t.pend} a conferir</span>` : ''}</span></div><div style="text-align:right;font-size:13px"><b>${kmFmt(t.km)} km</b><span class="muted" style="display:block">${kmBrl(t.v)}</span></div></div>`).join('') || '<div class="muted">Nada no período.</div>'}</div>
+    <div class="card"><h3 style="margin:0 0 6px;font-size:15px">Registros · ${regs.length}</h3>
+      ${regs.map((r, i) => `<div class="prow" style="align-items:flex-start;flex-wrap:wrap"><div class="g"><b>${esc(r.nome)} · ${esc(r.diaBr)}</b><span class="muted" style="font-size:12px">${esc(r.evento)}${r.os ? ' · ' + esc(r.os) : ''}</span>
+          <span style="font-size:12px">🏠 ${esc(r.partida)}</span>
+          <span style="font-size:13px;margin-top:2px">Saída ${esc(r.hIn)} · <b>${kmFmt(r.odoIn)}</b> ${mapa(r.locIn)} → ${r.odoOut != null ? `Chegada ${esc(r.hOut)} · <b>${kmFmt(r.odoOut)}</b> ${mapa(r.locOut)}` : '<b style="color:var(--amber)">sem a chegada</b>'}</span>
+          ${r.obs ? `<span style="font-size:12px;${/⚠/.test(r.obs) ? 'color:var(--amber)' : ''}">${esc(r.obs)}</span>` : ''}
+          ${kmSitHtml(r.sit)}${r.por ? `<span class="muted" style="font-size:11px">${esc(r.por)}</span>` : ''}</div>
+        <div style="text-align:right;font-size:13px"><b>${r.km != null ? kmFmt(r.km) + ' km' : '—'}</b><span class="muted" style="display:block;font-size:12px">${r.est != null ? 'estimado ~' + kmDec(r.est) + ' km' : ''}</span><b style="display:block">${r.valor != null ? kmBrl(r.valor) : ''}</b></div>
+        <div style="flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${r.fotoIn ? `<button class="btn" style="padding:5px 9px;font-size:12px" onclick="kmaFoto(${i},'s')">📷 Saída</button>` : ''}${r.fotoOut ? `<button class="btn" style="padding:5px 9px;font-size:12px" onclick="kmaFoto(${i},'c')">📷 Chegada</button>` : ''}
+          ${r.sit === 'EM ANDAMENTO' ? `<button class="btn" style="padding:5px 9px;font-size:12px" onclick="kmaChegada(${i})">✎ Lançar chegada</button>` : `${r.sit !== 'CONFERIDO' ? `<button class="btn pri" style="padding:5px 9px;font-size:12px" onclick="kmaConf(${i},'ok')">✅ Conferir</button>` : ''}${r.sit !== 'RECUSADO' ? `<button class="btn" style="padding:5px 9px;font-size:12px" onclick="kmaConf(${i},'rec')">✖ Recusar</button>` : ''}${r.sit === 'CONFERIDO' || r.sit === 'RECUSADO' ? `<button class="btn" style="padding:5px 9px;font-size:12px" onclick="kmaConf(${i},'ag')">↩ Voltar para conferir</button>` : ''}`}
+          <button class="btn" style="padding:5px 9px;font-size:12px;color:var(--red)" onclick="kmaApagar(${i})">🗑</button></div></div>`).join('') || '<div class="muted">Nenhum registro no período.</div>'}</div>`;
+}
 /* ----- 🗑 Exclusões (ADM): tudo que se apaga passa pela Lixeira (dá para restaurar) ----- */
 const EX = { tipo: 'evento', q: '', d: null, carregando: false, erro: '' };
 async function exCarregar() {
@@ -1369,7 +1533,7 @@ function exclusoesHtml() {
         ${x.restaurado ? '' : `<button class="btn" onclick="exRestaurar('${esc(x.id)}')">↩ Restaurar</button>`}<button class="btn" title="Apagar de vez" onclick="exApagar('${esc(x.id)}')">✕</button></div>`)
         .filter((h, i, a) => a.indexOf(h) === i).join('') : '<div class="muted">A Lixeira está vazia.</div>'}</div>`;
 }
-const AD = { tab: ['reg', 'links', 'chat', 'grade', 'escala', 'coordg', 'acessos', 'cont', 'conv', 'fech', 'exc', 'hist', 'regra'].includes(new URLSearchParams(location.search).get('tab')) ? new URLSearchParams(location.search).get('tab') : 'reg', ev: '', q: '', d: null };
+const AD = { tab: ['reg', 'links', 'chat', 'grade', 'escala', 'coordg', 'acessos', 'cont', 'km', 'conv', 'fech', 'exc', 'hist', 'regra'].includes(new URLSearchParams(location.search).get('tab')) ? new URLSearchParams(location.search).get('tab') : 'reg', ev: '', q: '', d: null };
 /* WhatsApp no computador: o app do Windows troca emojis por "?" quando a mensagem vem por link (wa.me).
    No computador abrimos pelo WhatsApp Web, que recebe o texto certinho; no celular continua no app. */
 const WA_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
@@ -1817,7 +1981,7 @@ function admDraw() {
   const D = AD.d, app = document.getElementById('app');
   const nChat = AD.chat ? AD.chat.naoLidas : 0;
   const nCont = (D.contestacoes || []).filter(c => c.status === 'ABERTA' || c.status === 'EM ANÁLISE').length;
-  const tabs = [['reg', 'Registros'], ['links', 'Links de check-in'], ['chat', '💬 Atendimento' + (nChat ? ` (${nChat})` : '')], ['grade', '🗓 Grade do mês'], ['escala', 'Escala'], ['coordg', '🧾 Cadastro'], ['acessos', '🔐 Acessos'], ['cont', '💰 Contestações' + (nCont ? ` (${nCont})` : '')], ['conv', '📣 Convocação'], ['fech', '🧾 Fechamento'], ['exc', '🗑 Exclusões'], ['hist', '🕘 Histórico'], ['regra', '⚙ Configurações']];
+  const tabs = [['reg', 'Registros'], ['links', 'Links de check-in'], ['chat', '💬 Atendimento' + (nChat ? ` (${nChat})` : '')], ['grade', '🗓 Grade do mês'], ['escala', 'Escala'], ['coordg', '🧾 Cadastro'], ['acessos', '🔐 Acessos'], ['cont', '💰 Contestações' + (nCont ? ` (${nCont})` : '')], ['km', '🚗 Km' + (KMA.d && KMA.d.pend ? ` (${KMA.d.pend})` : '')], ['conv', '📣 Convocação'], ['fech', '🧾 Fechamento'], ['exc', '🗑 Exclusões'], ['hist', '🕘 Histórico'], ['regra', '⚙ Configurações']];
   let body = '';
   if (AD.tab === 'chat') {
     const C = AD.chat || { conversas: [], msgs: [], ativo: true };
@@ -1982,6 +2146,8 @@ function admDraw() {
       <div id="cgMsg"></div><button class="btn pri" style="margin-top:12px" id="cgGo">➕ Cadastrar coordenador</button></div>`;
   } else if (AD.tab === 'exc') {
     body = exclusoesHtml();
+  } else if (AD.tab === 'km') {
+    body = kmaHtml();
   } else if (AD.tab === 'hist') {
     body = historicoHtml();
   } else if (AD.tab === 'fech') {
@@ -2641,7 +2807,7 @@ function grLayoutEvento(evs) {
         else if (GR_INA(k)) { cls = 'ina'; txt = '—'; }
         else if (k.indexOf('FALTA') === 0 && !grNomes(c).length) { cls = 'falta'; txt = 'FALTA'; }
         else if (GR_MARCA(k)) { cls = 'marca'; txt = esc(c); }
-        else { txt = c.split('/').map(x => esc(x.trim())).filter(Boolean).join('<br>'); if (D.conflitos.some(x => x.day === dia && grNomes(c).some(n => norm(n) === norm(x.nome)))) cls = 'conf'; }
+        else { txt = c.split('/').map(x => x.trim() ? esc(x.trim()) + (grEhMot(e, x) ? ' 🚗' : '') : '').filter(Boolean).join('<br>'); if (D.conflitos.some(x => x.day === dia && grNomes(c).some(n => norm(n) === norm(x.nome)))) cls = 'conf'; }
         if (D.hoje === dia) cls += ' hoje';
         if (ed) cls += ' ed';
         if (GR.ops.length && grPendente(e, r, dia)) { cls += ' gpend'; txt += '<span class="gsync" title="Gravando…">⏳</span>'; }
@@ -2858,6 +3024,17 @@ function grPodeFuncao(role) {
   avisar('🔒 ' + role + ' é do setor de ' + st.map(x => ({ video: 'Vídeo', som: 'Som', luz: 'Luz' })[x]).join(' / ') + '. Só esse setor (ou a administração) altera.');
   return false;
 }
+function grEhMot(e, n) { const k = norm(String(n || '').replace(/\(.*?\)/g, '').trim()); return !!k && (e.mot || []).some(m => norm(m) === k); }
+async function grMot(i, j, dia, x) {
+  const D = GR.d, e = D.eventos[i], r = e.roles[j], nome = grNomes(r.cells[dia - 1])[x]; if (!nome) return;
+  const on = !grEhMot(e, nome), antes = (e.mot || []).slice();
+  e.mot = on ? antes.concat(nome.toUpperCase()) : antes.filter(m => norm(m) !== norm(nome));
+  gradeDraw(); grEditar(i, j, dia);
+  try { const res = await grPost({ acao: 'adm_grade_motorista', aba: D.aba, row: e.row, evNome: e.nome, role: r.role, name: nome, on });
+    if (res && res.mot) e.mot = res.mot; avisar(res && res.msg ? res.msg : 'Feito.'); }
+  catch (err) { e.mot = antes; avisar('⚠ ' + (err.message || err)); }
+  gradeDraw(); if (document.getElementById('grEdit')) grEditar(i, j, dia);
+}
 function grEditar(i, j, dia) {
   if (!grPodeFuncao(GR.d.eventos[i].roles[j].role)) return;
   const D = GR.d, e = D.eventos[i], r = e.roles[j], cell = r.cells[dia - 1], nomes = grNomes(cell);
@@ -2867,7 +3044,7 @@ function grEditar(i, j, dia) {
   div.innerHTML = `<div class="card" style="width:min(440px,100%);margin:0">
     <h3 style="margin:0 0 2px;font-size:16px">${esc(r.role)} · dia ${dia}</h3>
     <div class="muted" style="font-size:12px">${esc(e.nome)}${e.os ? ' · ' + esc(e.os) : ''} · ${esc(e.phases[dia - 1] || 'sem fase')}</div>
-    ${nomes.length ? `<div class="chips" style="margin-top:10px">${nomes.map((n, x) => `<span class="chip">${esc(n)} <a href="#" style="color:var(--red);margin-left:4px" onclick="grTirar(${i},${j},${dia},${x});return false">✕</a></span>`).join('')}</div>` : `<div class="muted" style="margin-top:10px;font-size:13px">${cell ? 'Marcado como: ' + esc(cell) : 'Ninguém neste dia.'}</div>`}
+    ${nomes.length ? `<div class="chips" style="margin-top:10px">${nomes.map((n, x) => `<span class="chip">${esc(n)} <a href="#" title="${grEhMot(e, n) ? 'É motorista neste evento (toque para tirar)' : 'Marcar como motorista neste evento (registro de km)'}" style="margin-left:4px;text-decoration:none;${grEhMot(e, n) ? '' : 'filter:grayscale(1);opacity:.45'}" onclick="grMot(${i},${j},${dia},${x});return false">🚗</a> <a href="#" style="color:var(--red);margin-left:4px" onclick="grTirar(${i},${j},${dia},${x});return false">✕</a></span>`).join('')}</div><div class="muted" style="font-size:11px;margin-top:4px">🚗 = motorista no evento (registra o km de casa até o local na agenda dele)</div>` : `<div class="muted" style="margin-top:10px;font-size:13px">${cell ? 'Marcado como: ' + esc(cell) : 'Ninguém neste dia.'}</div>`}
     <label style="margin-top:12px;display:block">Escalar técnico<input id="grNome" list="grEq" autocomplete="off" placeholder="Nome na escala ou apelido"></label>
     <datalist id="grEq">${(D.equipe || []).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
     <label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="grTodos" style="width:auto;margin:0"> Em todos os dias de atividade do evento (${e.ativos.length})</label>
