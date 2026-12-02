@@ -280,6 +280,7 @@ const HAS_GAS = typeof google !== 'undefined' && google.script && google.script.
 // Dentro da planilha (Apps Script) a chave vem do servidor; no Controle (GitHub) vem do link secreto ?k=
 const IS_CONTROLE = !HAS_GAS && !window.MOCK_API;
 const ADMIN_KEY = HAS_GAS ? '<?= key ?>' : (new URLSearchParams(location.search).get('k') || '');
+const SESSAO = (() => { try { return localStorage.getItem('bt_sessao') || ''; } catch (e) { return ''; } })();   // login (conta do BTLOG)
 const PANEL_MODE = HAS_GAS ? '<?= mode ?>' : (IS_CONTROLE ? 'controle' : 'mock');
 const API_URL = 'https://script.google.com/macros/s/AKfycbzC4SQUnbGNWFK7xlj0xUKbmoMuGYWDN-8AExukFuHmepDC1JiEgVLS3FiH1KIrv9to/exec';
 function api(fn, ...args) {
@@ -287,8 +288,8 @@ function api(fn, ...args) {
     if (HAS_GAS) return google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](ADMIN_KEY, ...args);
     if (window.MOCK_API) return window.MOCK_API[fn](ADMIN_KEY, ...args).then(res, rej);
     fetch(API_URL, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ acao: 'painel', k: ADMIN_KEY, fn, args }) })
-      .then(r => r.json()).then(d => d && d.erro ? rej(new Error(d.erro)) : res(d ? d.r : d))
+      body: JSON.stringify(ADMIN_KEY ? { acao: 'painel', k: ADMIN_KEY, fn, args } : { acao: 'painel', s: SESSAO, fn, args }) })
+      .then(r => r.json()).then(d => { if (d && d.erro && /^LOGIN/.test(d.erro)) { sairControle(); return; } d && d.erro ? rej(new Error(d.erro)) : res(d ? d.r : d); })
       .catch(e => rej(new Error('Sem conexão com o servidor. Verifique a internet.')));
   });
 }
@@ -412,16 +413,54 @@ const divergent = () => realEvents().filter(e => e.computedStatus && norm(e.stat
 const TITLES = { overview: 'Visão geral', events: 'Eventos', team: 'Agenda da equipe', person: 'Agenda individual', ponto: 'Horários dos prestadores (check-in / check-out)', chat: 'Atendimento', issues: 'Pendências', assign: 'Escalar técnico', create: 'Novo evento' };
 document.querySelectorAll('.nav').forEach(b => b.onclick = () => go(b.dataset.view));
 function go(view) {
+  if (view === 'adm') { const L = papel().links; if (L.adm) location.href = L.adm; return; }
   S.view = view;
   document.querySelectorAll('.nav').forEach(b => b.classList.toggle('on', b.dataset.view === view));
   closeDrawer(); render(); $('#content').scrollTop = 0;
   if (view === 'person' && S.person.name && (!S.person.ag || S.person.stale)) loadPerson(S.person.name);
 }
 function render() {
+  if (S.view === 'grade' || S.view === 'coord') return vQuadro();
   if (!S.data) return;
   $('#title').textContent = TITLES[S.view];
   $('#subtitle').textContent = `${MESES[S.data.month]} ${S.data.year} · ${realEvents().length} eventos · aba "${S.sheet}"`;
   ({ overview: vOverview, events: vEvents, team: vTeam, person: vPerson, ponto: vPonto, chat: vChat, issues: vIssues, assign: vAssign, create: vCreate })[S.view]();
+}
+
+/* ---------------- Papel de quem entrou (login) ---------------- */
+function papel() {
+  const g = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+  const nivel = ADMIN_KEY ? 'ADMIN' : (lsG('bt_sessao_nivel') || '');
+  return { nivel, adm: nivel === 'ADMIN', perms: g('bt_sessao_perms') || [], links: g('bt_sessao_links') || {} };
+}
+/** Grade do mês e tela da coordenação: as mesmas telas do app, dentro do painel. */
+function vQuadro() {
+  const P = papel(), L = P.links;
+  const src = S.view === 'grade' ? (P.adm ? (L.adm ? L.adm + '&tab=grade&embed=2' : '') : (L.coord ? L.coord + '&tab=gr&embed=2' : ''))
+    : (L.coord ? L.coord + '&embed=1' : '');
+  $('#title').textContent = S.view === 'grade' ? 'Grade do mês' : 'Coordenação (QR Code, alerta e links)';
+  $('#subtitle').textContent = S.view === 'grade' ? 'Toque numa célula para escalar ou tirar alguém' : 'As mesmas telas do link de coordenação';
+  const loc = s => s ? s.replace(/^https?:\/\/[^/]+\//, location.origin + location.pathname.replace(/painel\.html$/, '')) : '';
+  $('#content').innerHTML = src ? `<iframe src="${esc(loc(src))}" style="width:100%;height:calc(100vh - 120px);border:0;border-radius:12px;background:var(--bg)" title="${esc(S.view)}"></iframe>`
+    : '<div class="card muted">Entre com o seu login para ver esta parte.</div>';
+}
+/** Menu conforme quem entrou: ADM vê tudo (e o item ADM); coordenador só o que a permissão libera. */
+function menuPorPapel() {
+  const P = papel(), side = document.querySelector('.side'), foot = $('#footInfo');
+  const novo = (view, ic, txt) => { if (document.querySelector(`.nav[data-view="${view}"]`)) return; const b = document.createElement('button'); b.className = 'nav'; b.dataset.view = view; b.innerHTML = `<span style="width:18px;text-align:center">${ic}</span>${txt}`; b.onclick = () => go(view); side.insertBefore(b, foot); };
+  if (P.adm) {
+    if (P.links.adm) { novo('grade', '🗓', 'Grade do mês'); novo('adm', '⚙', 'ADM'); }
+    return;
+  }
+  if (P.nivel !== 'COORDENADOR') return;
+  const pode = x => P.perms.includes(x);
+  const ver = { overview: pode('escala') || pode('pendencias'), events: pode('escala'), team: pode('agenda') || pode('escala'), person: pode('agenda') || pode('escala'),
+    issues: pode('pendencias') || pode('escala'), ponto: false, chat: false, assign: pode('escala'), create: false };
+  document.querySelectorAll('.nav').forEach(b => { if (b.dataset.view in ver && !ver[b.dataset.view]) b.remove(); });
+  ['btnStatus', 'btnMark'].forEach(id => { const x = document.getElementById(id); if (x) x.remove(); });
+  if (pode('escala')) novo('grade', '🗓', 'Grade do mês');
+  if (P.links.coord) novo('coord', '📲', 'Coordenação');
+  if (!ver[S.view]) go(pode('escala') ? 'grade' : P.links.coord ? 'coord' : 'team');
 }
 
 /* ---------------- Visão geral ---------------- */
@@ -1093,22 +1132,39 @@ function vAssign() {
   $('#aRem').onclick = async () => { A.name = $('#aName').value || A.name; if (!A.name) return toast('Escolha o técnico a remover.', true); const r = await run('removerTecnico', [{ sheet: S.sheet, row: A.row, role: A.role, days: A.days, name: A.name }]); toast(`${esc(A.name)} removido(a) de ${r.written} dia(s).`); load(); };
 }
 async function removeOne(name, day) {
-  const A = S.assign; const r = await run('removerTecnico', [{ sheet: S.sheet, row: A.row, role: A.role, days: [day], name }]);
-  toast(`${esc(name)} removido(a) do dia ${day}.`); load();
+  const A = S.assign, ev = S.data.events.find(e => e.row === A.row), role = ev && ev.roles.find(r => r.role === A.role);
+  const antes = role ? role.cells.slice() : null;
+  if (role) role.cells[day - 1] = String(role.cells[day - 1] || '').split('/').map(x => x.trim()).filter(x => x && norm(x) !== norm(name)).join('/');
+  render(); S.pend = (S.pend || 0) + 1;
+  try { await api('removerTecnico', ...comNome([{ sheet: S.sheet, row: A.row, role: A.role, days: [day], name }])); toast(`${esc(name)} removido(a) do dia ${day}.`); }
+  catch (e) { if (role) role.cells.splice(0, role.cells.length, ...antes); render(); toast('⚠ Não gravou: ' + esc(e && e.message || e), true); }
+  finally { S.pend--; if (!S.pend) load(null, true); }
 }
 async function doAssign(force) {
   const A = S.assign; A.name = ($('#aName') && $('#aName').value) || A.name;
   if (!A.name) return toast('Escolha o técnico.', true);
   if (!A.days.length) return toast('Selecione pelo menos um dia.', true);
-  const r = await run('escalar', [{ sheet: S.sheet, row: A.row, role: A.role, days: A.days, name: A.name, force }]);
-  if (!r.ok) {
-    modal(`<h3>⚠ Conflito de escala</h3><p class="muted">${esc(A.name.toUpperCase())} já está escalado(a) em outro evento:</p>
-      <div class="list">${r.conflicts.map(a => `<div class="row"><b class="mono" style="width:56px">Dia ${a.day}</b><div class="grow">${esc(a.evento)} <span class="dim">· ${esc(a.role)}</span></div></div>`).join('')}</div>
-      <div class="acts"><button class="btn ghost" onclick="closeModal()">Cancelar</button><button class="btn danger" onclick="closeModal();doAssign(true)">Escalar mesmo assim</button></div>`);
-    return;
-  }
-  toast(`✅ ${esc(A.name.toUpperCase())} escalado(a) em ${r.written} dia(s).${r.conflicts.length ? ' (conflito mantido por escolha)' : ''}`);
-  A.name = ''; load();
+  // na hora: o nome já aparece na tela; a gravação confirma por trás (se der erro, desfaz e avisa)
+  const op = { sheet: S.sheet, row: A.row, role: A.role, days: A.days.slice(), name: A.name.trim().toUpperCase(), force: !!force };
+  const ev = S.data.events.find(e => e.row === op.row), role = ev && ev.roles.find(r => r.role === op.role);
+  const antes = role ? role.cells.slice() : null;
+  if (role) op.days.forEach(d => { const nomes = String(role.cells[d - 1] || '').split('/').map(x => x.trim()).filter(x => x && x !== '.' && !isInat(x) && !/^FALTA/i.test(x)); if (!nomes.some(n => norm(n) === norm(op.name))) role.cells[d - 1] = nomes.concat(op.name).join('/'); });
+  A.name = ''; render(); toast(`⏳ Escalando ${esc(op.name)}…`);
+  S.pend = (S.pend || 0) + 1;
+  try {
+    const r = await api('escalar', ...comNome([op]));
+    if (!r.ok) {
+      if (role) role.cells.splice(0, role.cells.length, ...antes); A.name = op.name; render();
+      modal(`<h3>⚠ Conflito de escala</h3><p class="muted">${esc(op.name)} já está escalado(a) em outro evento:</p>
+        <div class="list">${r.conflicts.map(a => `<div class="row"><b class="mono" style="width:56px">Dia ${a.day}</b><div class="grow">${esc(a.evento)} <span class="dim">· ${esc(a.role)}</span></div></div>`).join('')}</div>
+        <div class="acts"><button class="btn ghost" onclick="closeModal()">Cancelar</button><button class="btn danger" onclick="closeModal();doAssign(true)">Escalar mesmo assim</button></div>`);
+      return;
+    }
+    toast(`✅ ${esc(op.name)} escalado(a) em ${r.written} dia(s).${r.conflicts.length ? ' (conflito mantido por escolha)' : ''}`);
+  } catch (e) {
+    if (role) role.cells.splice(0, role.cells.length, ...antes); render();
+    toast('⚠ Não gravou: ' + esc(e && e.message || e), true);
+  } finally { S.pend--; if (!S.pend) load(null, true); }
 }
 
 /* ---------------- Novo evento ---------------- */
@@ -1239,11 +1295,25 @@ const lsS = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStor
 const APP_URL = location.origin + location.pathname.replace(/painel\.html$/, '');
 async function authGet(p) { const r = await fetch(API_URL + '?' + new URLSearchParams(Object.assign(p, { _: Date.now() })), { credentials: 'omit', cache: 'no-store' }); const d = await r.json(); if (d.erro) throw new Error(d.erro); return d; }
 async function authPost(b) { const r = await fetch(API_URL, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(b) }); const d = await r.json(); if (d.erro) throw new Error(d.erro); return d; }
-function sairControle() { ['bt_sessao', 'bt_sessao_nome', 'bt_sessao_nivel', 'bt_sessao_ctrl'].forEach(k => lsS(k, null)); location.href = location.origin + location.pathname; }
+function sairControle() { ['bt_sessao', 'bt_sessao_nome', 'bt_sessao_nivel', 'bt_sessao_ctrl', 'bt_sessao_app', 'bt_sessao_perms', 'bt_sessao_links', 'bt_sessao_setores'].forEach(k => lsS(k, null)); location.href = location.origin + location.pathname; }
+const BTLOG = { auth: 'https://stsqoukejyeodtydxycg.supabase.co/auth/v1/token?grant_type=password', key: 'sb_publishable_Xa-2IkEFf-5Db-XdKupZPA_Pawtoo_m', site: 'https://btlog.basetecnicalog.com.br/' };
+async function loginBtlogPainel(email, senha) {
+  let r, d;
+  try { r = await fetch(BTLOG.auth, { method: 'POST', credentials: 'omit', headers: { apikey: BTLOG.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: senha }) }); d = await r.json(); }
+  catch (e) { throw new Error('Sem conexão. Verifique a internet.'); }
+  if (r.ok && d.access_token) return authPost({ acao: 'auth_btlog', jwt: d.access_token });
+  if (/confirm/i.test(JSON.stringify(d || {}))) throw new Error('Confirme o seu e-mail (abra o link que chegou do BTLOG) e tente de novo.');
+  try { return await authPost({ acao: 'auth_login', email, senha }); } catch (e2) { throw new Error('E-mail ou senha incorretos. Use a mesma conta do BTLOG.'); }
+}
+function guardarSessao(r) {
+  if (r.s) lsS('bt_sessao', r.s); if (r.nome) lsS('bt_sessao_nome', r.nome); if (r.nivel) lsS('bt_sessao_nivel', r.nivel);
+  if (r.perms) lsS('bt_sessao_perms', JSON.stringify(r.perms)); if (r.setores) lsS('bt_sessao_setores', JSON.stringify(r.setores));
+  if (r.destino) { lsS('bt_sessao_links', JSON.stringify(r.destino)); lsS('bt_sessao_app', r.destino.app || ''); lsS('bt_sessao_ctrl', r.destino.controle || ''); }
+}
 function irPara(r) {
-  lsS('bt_sessao', r.s || lsG('bt_sessao')); if (r.nome) lsS('bt_sessao_nome', r.nome); if (r.nivel) lsS('bt_sessao_nivel', r.nivel);
-  lsS('bt_sessao_ctrl', (r.destino && r.destino.controle) || '');
-  location.replace(r.destino.controle || r.destino.app);   // só administrador abre o Controle; os outros vão para a tela deles no app
+  guardarSessao(r);
+  if (r.nivel === 'ADMIN' || r.nivel === 'COORDENADOR') location.replace(location.origin + location.pathname);   // o painel abre com o login
+  else location.replace(r.destino.app);   // técnico: a agenda dele
 }
 async function loginControle() {
   const s = lsG('bt_sessao');
@@ -1255,19 +1325,19 @@ async function loginControle() {
   const tela = () => {
     box.innerHTML = `<div style="width:min(420px,100%);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:24px">
       <div class="brand" style="margin-bottom:16px"><div class="logo"><img src="logo.png" alt="" onerror="this.remove()"><span style="font-family:Arial,sans-serif;font-size:19px;letter-spacing:-1px">bt</span></div><div><b>Escala Técnica · Controle</b><small>${L.passo === 'senha' ? 'Entrar' : L.passo === 'email' ? 'Primeiro acesso / esqueci a senha' : 'Criar senha'}</small></div></div>
-      <div class="muted" style="font-size:13px;margin-bottom:10px">${L.passo === 'senha' ? 'Use o e-mail e a senha do app. O Controle completo abre só para administradores.' : L.passo === 'email' ? 'Digite seu e-mail: enviamos um código para você criar a sua senha.' : 'Digite o código que chegou no e-mail (confira o spam) e escolha uma senha.'}</div>
+      <div class="muted" style="font-size:13px;margin-bottom:10px">${L.passo === 'senha' ? 'Use a mesma conta do BTLOG (e-mail e senha). Administradores veem tudo; coordenadores, as partes liberadas para eles.' : L.passo === 'email' ? 'Digite seu e-mail: enviamos um código para você criar a sua senha.' : 'Digite o código que chegou no e-mail (confira o spam) e escolha uma senha.'}</div>
       <div class="field"><label>E-mail</label><input class="ctl" id="lgE" type="email" autocomplete="username" value="${esc(L.email)}" ${L.passo === 'codigo' ? 'readonly' : ''} style="width:100%"></div>
       ${L.passo === 'senha' ? '<div class="field" style="margin-top:10px"><label>Senha</label><input class="ctl" id="lgS" type="password" autocomplete="current-password" style="width:100%"></div>' : ''}
       ${L.passo === 'codigo' ? '<div class="field" style="margin-top:10px"><label>Código (6 números)</label><input class="ctl" id="lgC" inputmode="numeric" maxlength="6" style="width:100%"></div><div class="field" style="margin-top:10px"><label>Nova senha (mínimo 6)</label><input class="ctl" id="lgS" type="password" autocomplete="new-password" style="width:100%"></div><div class="field" style="margin-top:10px"><label>Repita a senha</label><input class="ctl" id="lgS2" type="password" autocomplete="new-password" style="width:100%"></div>' : ''}
       <div id="lgMsg" style="margin-top:10px;min-height:20px">${L.msg}</div>
       <button class="btn pri" id="lgGo" style="width:100%;justify-content:center;margin-top:6px;padding:11px">${L.passo === 'senha' ? 'Entrar' : L.passo === 'email' ? '📧 Enviar código' : '✓ Criar senha e entrar'}</button>
-      <div style="text-align:center;margin-top:14px"><a href="#" id="lgTroca" style="color:var(--muted);font-size:13px">${L.passo === 'senha' ? 'Primeiro acesso / esqueci a senha' : '← Voltar para entrar com senha'}</a></div></div>`;
+      <div style="text-align:center;margin-top:14px"><a href="${L.passo === 'senha' ? BTLOG.site : '#'}" ${L.passo === 'senha' ? 'target="_blank" rel="noopener"' : 'id="lgTroca"'} style="color:var(--muted);font-size:13px">${L.passo === 'senha' ? 'Criar conta ou recuperar a senha no BTLOG ↗' : '← Voltar para entrar com senha'}</a></div></div>`;
     const go = $('#lgGo'), val = id => (document.getElementById(id) || {}).value || '';
-    $('#lgTroca').onclick = ev => { ev.preventDefault(); L.email = val('lgE'); L.msg = ''; L.passo = L.passo === 'senha' ? 'email' : 'senha'; tela(); };
+    if ($('#lgTroca')) $('#lgTroca').onclick = ev => { ev.preventDefault(); L.email = val('lgE'); L.msg = ''; L.passo = L.passo === 'senha' ? 'email' : 'senha'; tela(); };
     go.onclick = async () => {
       L.email = val('lgE').trim(); go.disabled = true; $('#lgMsg').innerHTML = '<span class="muted">Aguarde…</span>';
       try {
-        if (L.passo === 'senha') { const r = await authPost({ acao: 'auth_login', email: L.email, senha: val('lgS') }); lsS('bt_ult_email', L.email); irPara(r); }
+        if (L.passo === 'senha') { const r = await loginBtlogPainel(L.email, val('lgS')); lsS('bt_ult_email', L.email); irPara(r); }
         else if (L.passo === 'email') { const r = await authPost({ acao: 'auth_codigo', email: L.email }); L.passo = 'codigo'; L.msg = `<span style="color:var(--green,#1fbf75)">${esc(r.msg)}</span>`; tela(); }
         else { if (val('lgS') !== val('lgS2')) throw new Error('As duas senhas não são iguais.'); const r = await authPost({ acao: 'auth_senha', email: L.email, codigo: val('lgC'), senha: val('lgS') }); lsS('bt_ult_email', L.email); irPara(r); }
       } catch (e) { go.disabled = false; $('#lgMsg').innerHTML = `<span style="color:var(--red,#ff5b5f);font-weight:600">⚠ ${esc(e.message || e)}</span>`; }
@@ -1298,14 +1368,18 @@ function aplicarVisualPainel(V) {
   new MutationObserver(() => { const W = (() => { try { return JSON.parse(localStorage.getItem('bt_visual') || 'null'); } catch (e) { return null; } })(); if (W && W.icone && document.querySelector('.logo:not(:has(img.vis))')) aplicarVisualPainel(W); })
     .observe(document.body, { childList: true, subtree: true });
 })();
-if (IS_CONTROLE && !ADMIN_KEY) loginControle();
+if (IS_CONTROLE && !ADMIN_KEY && !SESSAO) loginControle();
 else {
+  if (IS_CONTROLE && !ADMIN_KEY) {
+    menuPorPapel();
+    authGet({ f: 'sessao', s: SESSAO }).then(d => { guardarSessao(d); menuPorPapel(); if (d.nivel !== 'ADMIN' && d.nivel !== 'COORDENADOR') location.replace(d.destino.app); })
+      .catch(e => { if (/SESSAO/.test(e.message || '')) sairControle(); });
+  } else menuPorPapel();
   load();
   if (IS_CONTROLE && lsG('bt_sessao')) {
     const b = document.createElement('button'); b.className = 'btn'; b.textContent = '⎋ Sair'; b.title = lsG('bt_sessao_nome') || '';
     b.onclick = () => { if (confirm('Sair deste aparelho?')) sairControle(); };
-    const ap = document.createElement('a'); ap.className = 'btn'; ap.textContent = '📱 App ADM'; ap.href = APP_URL; ap.title = 'Abrir o App ADM (administração de horários e configurações)'; ap.style.textDecoration = 'none';
-    $('#btnReload').before(ap, b);
+    $('#btnReload').before(b);
   }
 }
 </script>

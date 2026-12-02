@@ -21,6 +21,9 @@
 :root{--bg:#0b0b0c;--panel:#151517;--panel2:#1d1d20;--line:#2a2a2f;--text:#f2f2f3;--muted:#9a9aa3;--dim:#66666e;--accent:#c8161d;--brand:#9e0f1c;--ok:#1fbf75;--amber:#f5b83d;--red:#ff5b5f;--tema:#c8161d}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 Inter,system-ui,sans-serif}
+/* dentro do painel principal (iframe): sem cabeçalho próprio */
+.gpend{opacity:.6;font-style:italic}.gsync{font-size:10px;margin-left:2px}
+.embed #app>header,.embed #barSes,.embed .foot{display:none!important}.embed2 #app>.tabs,.embed2 #app>div>.tabs{display:none!important}
 .wrap{max-width:760px;margin:0 auto;padding:20px 16px 48px}
 header{display:flex;align-items:center;gap:12px;margin-bottom:18px}
 .logo{width:42px;height:42px;border-radius:10px;background:var(--brand);display:grid;place-items:center;font-weight:800;color:#fff;flex:none;overflow:hidden;font-family:Arial,sans-serif;font-size:21px;letter-spacing:-1px}.logo img{width:100%;height:100%;object-fit:contain;background:#fff;padding:4px}.logo img~span{display:none}
@@ -198,6 +201,7 @@ body{background:var(--bg)}
 <div id="chatRoot"></div>
 <div class="wrap" id="app"></div>
 <script>
+(function () { const e = new URLSearchParams(location.search).get('embed'); if (e) document.documentElement.classList.add('embed'); if (e === '2') document.documentElement.classList.add('embed2'); })();
 // Página pública (GitHub Pages). Lê os dados da planilha pelo App da Web, sem usar conta Google.
 const API = 'https://script.google.com/macros/s/AKfycbzC4SQUnbGNWFK7xlj0xUKbmoMuGYWDN-8AExukFuHmepDC1JiEgVLS3FiH1KIrv9to/exec';
 /* ---------- aparência (nome, ícone e tema), mudada pela ADM em ⚙ Configurações ---------- */
@@ -1365,7 +1369,7 @@ function exclusoesHtml() {
         ${x.restaurado ? '' : `<button class="btn" onclick="exRestaurar('${esc(x.id)}')">↩ Restaurar</button>`}<button class="btn" title="Apagar de vez" onclick="exApagar('${esc(x.id)}')">✕</button></div>`)
         .filter((h, i, a) => a.indexOf(h) === i).join('') : '<div class="muted">A Lixeira está vazia.</div>'}</div>`;
 }
-const AD = { tab: ['reg', 'links', 'chat', 'grade', 'escala', 'coordg', 'conv', 'fech', 'exc', 'regra'].includes(new URLSearchParams(location.search).get('tab')) ? new URLSearchParams(location.search).get('tab') : 'reg', ev: '', q: '', d: null };
+const AD = { tab: ['reg', 'links', 'chat', 'grade', 'escala', 'coordg', 'acessos', 'cont', 'conv', 'fech', 'exc', 'hist', 'regra'].includes(new URLSearchParams(location.search).get('tab')) ? new URLSearchParams(location.search).get('tab') : 'reg', ev: '', q: '', d: null };
 /* WhatsApp no computador: o app do Windows troca emojis por "?" quando a mensagem vem por link (wa.me).
    No computador abrimos pelo WhatsApp Web, que recebe o texto certinho; no celular continua no app. */
 const WA_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
@@ -2578,7 +2582,7 @@ async function gradeCarregar(mes) {
     if (d.erro) throw new Error(d.erro);
     if (d.__espelho) setTimeout(() => gradeCarregar(), 3000);   // abriu pela cópia rápida: confere com o servidor
     if (!GR.prefOk && !d.__espelho) { GR.prefOk = true; if (d.pref) { grAplicarPref(d.pref); try { localStorage.setItem('bt_grade', JSON.stringify(grPrefObj())); } catch (e) {} } }
-    GR.d = d; GR.mes = d.aba; GR.t = Date.now();
+    GR.d = d; GR.mes = d.aba; GR.t = Date.now(); grAplicarOps(GR.d);   // o que ainda está gravando continua na tela
   } catch (e) { const b = document.getElementById('gradeBox'); if (b && !GR.d) b.innerHTML = `<div class="card msg-err">⚠ ${esc(e.message || e)}</div>`; else avisar('⚠ ' + (e.message || e)); }
   GR.carregando = false;
   gradeDraw();
@@ -2640,6 +2644,7 @@ function grLayoutEvento(evs) {
         else { txt = c.split('/').map(x => esc(x.trim())).filter(Boolean).join('<br>'); if (D.conflitos.some(x => x.day === dia && grNomes(c).some(n => norm(n) === norm(x.nome)))) cls = 'conf'; }
         if (D.hoje === dia) cls += ' hoje';
         if (ed) cls += ' ed';
+        if (GR.ops.length && grPendente(e, r, dia)) { cls += ' gpend'; txt += '<span class="gsync" title="Gravando…">⏳</span>'; }
         return `<td class="${cls}" ${ed ? `onclick="grEditar(${i},${j},${dia})"` : ''}>${txt}</td>`;
       }).join('')}</tr>`;
     });
@@ -2840,7 +2845,7 @@ function grLogin() {
       catch (e) { go.disabled = false; document.getElementById('glMsg').innerHTML = `<div class="msg-err">⚠ ${esc(e.message || e)}</div>`; }
     };
     div.querySelectorAll('input').forEach(i => i.addEventListener('keydown', ev => { if (ev.key === 'Enter') go.click(); }));
-    setTimeout(() => document.getElementById(lsGet('bt_ult_email') ? 'glS' : 'glE').focus(), 50);
+    setTimeout(() => { const f = document.getElementById(lsGet('bt_ult_email') ? 'glS' : 'glE'); if (f) f.focus(); }, 50);
   });
 }
 /** Coordenação logada: só abre a célula se a função for do setor dela (o servidor confere de novo). */
@@ -2870,24 +2875,48 @@ function grEditar(i, j, dia) {
     <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" style="flex:1;justify-content:center" onclick="document.getElementById('grEdit').remove()">Fechar</button><button class="btn pri" style="flex:1;justify-content:center" id="grGo">Escalar</button></div></div>`;
   document.body.appendChild(div);
   div.onclick = ev => { if (ev.target === div) div.remove(); };
-  setTimeout(() => document.getElementById('grNome').focus(), 50);
+  setTimeout(() => { const f = document.getElementById('grNome'); if (f) f.focus(); }, 50);
   document.getElementById('grGo').onclick = () => grEscalar(i, j, dia, false);
 }
 async function grEscalar(i, j, dia, force) {
   const D = GR.d, e = D.eventos[i], r = e.roles[j], nome = document.getElementById('grNome').value.trim(), msg = document.getElementById('grMsg');
   if (!nome) { msg.innerHTML = '<div class="msg-err">Digite o nome do técnico.</div>'; return; }
   const days = document.getElementById('grTodos').checked ? e.ativos.slice() : [dia];
-  msg.innerHTML = '<div class="muted" style="margin-top:8px">Gravando…</div>';
+  document.getElementById('grEdit').remove();
+  grFazer({ tipo: 'add', aba: D.aba, row: e.row, ev: e.nome, role: r.role, name: nome.toUpperCase(), days, force: !!force });
+}
+/* ---------- escalar/tirar na hora: a grade muda já e a gravação confirma por trás (se der erro, desfaz e avisa) ---------- */
+GR.ops = [];
+function grOpCelula(D, op, tipo) {
+  const e = D.eventos.find(x => x.row === op.row && x.nome === op.ev) || D.eventos.find(x => x.row === op.row); if (!e) return;
+  const r = e.roles.find(x => x.role === op.role); if (!r) return;
+  op.days.forEach(d => {
+    const nomes = grNomes(r.cells[d - 1]);
+    if (tipo === 'add') { if (!nomes.some(n => norm(n) === norm(op.name))) r.cells[d - 1] = nomes.concat(op.name).join('/'); }
+    else r.cells[d - 1] = nomes.filter(n => norm(n) !== norm(op.name)).join('/');
+  });
+}
+function grAplicarOps(D) { if (D && D.aba) GR.ops.filter(o => o.aba === D.aba).forEach(o => grOpCelula(D, o, o.tipo)); }
+function grPendente(e, r, dia) { return GR.ops.some(o => o.aba === GR.d.aba && o.row === e.row && o.role === r.role && o.days.includes(dia)); }
+function grFazer(op) {
+  GR.ops.push(op); grOpCelula(GR.d, op, op.tipo); gradeDraw();
+  grEnviarOp(op);
+}
+async function grEnviarOp(op) {
+  const sai = () => { GR.ops = GR.ops.filter(o => o !== op); };
+  const desfaz = () => { sai(); if (GR.d && GR.d.aba === op.aba) grOpCelula(GR.d, op, op.tipo === 'add' ? 'rem' : 'add'); gradeDraw(); };
   try {
-    const res = await grPost({ acao: 'adm_grade_escalar', aba: D.aba, row: e.row, evNome: e.nome, role: r.role, name: nome, days, force });
-    if (res.erro) throw new Error(res.erro);
-    if (res.ok === false && res.conflicts && res.conflicts.length) {
+    const res = await grPost({ acao: op.tipo === 'add' ? 'adm_grade_escalar' : 'adm_grade_remover', aba: op.aba, row: op.row, evNome: op.ev, role: op.role, name: op.name, days: op.days, force: op.force });
+    if (res && res.erro) throw new Error(res.erro);
+    if (op.tipo === 'add' && res && res.ok === false && res.conflicts && res.conflicts.length) {
+      desfaz();
       const lst = res.conflicts.map(c => `dia ${c.day}: ${c.evento} (${c.role})`).join('\n');
-      if (confirm(nome.toUpperCase() + ' já está escalado em:\n' + lst + '\n\nEscalar mesmo assim?')) return grEscalar(i, j, dia, true);
-      msg.innerHTML = ''; return;
+      if (confirm(op.name + ' já está escalado em:\n' + lst + '\n\nEscalar mesmo assim?')) grFazer(Object.assign({}, op, { force: true }));
+      return;
     }
-    document.getElementById('grEdit').remove(); avisar('✅ ' + nome.toUpperCase() + ' escalado'); await gradeCarregar();
-  } catch (err) { msg.innerHTML = `<div class="msg-err">⚠ ${esc(err.message || err)}</div>`; }
+    sai(); avisar('✅ ' + op.name + (op.tipo === 'add' ? ' escalado' : ' retirado') + ' · ' + op.role);
+    if (!GR.ops.length) gradeCarregar(); else gradeDraw();
+  } catch (err) { desfaz(); avisar('⚠ Não gravou (' + op.name + ' · ' + op.role + '): ' + (err.message || err)); }
 }
 /* ADM: muda a OPERAÇÃO (fase) de um ou vários dias */
 function grFase(i, dia) {
@@ -2943,11 +2972,8 @@ function grStatus(i) {
 async function grTirar(i, j, dia, x) {
   const D = GR.d, e = D.eventos[i], r = e.roles[j], nome = grNomes(r.cells[dia - 1])[x];
   if (!confirm('Tirar ' + nome + ' de ' + r.role + ' no dia ' + dia + '?')) return;
-  try {
-    const res = await grPost({ acao: 'adm_grade_remover', aba: D.aba, row: e.row, evNome: e.nome, role: r.role, name: nome, days: [dia] });
-    if (res.erro) throw new Error(res.erro);
-    document.getElementById('grEdit').remove(); avisar('Removido'); await gradeCarregar();
-  } catch (err) { avisar('⚠ ' + (err.message || err)); }
+  const ed = document.getElementById('grEdit'); if (ed) ed.remove();
+  grFazer({ tipo: 'rem', aba: D.aba, row: e.row, ev: e.nome, role: r.role, name: nome, days: [dia] });
 }
 
 /* ficha aberta: a atualização automática (chat, dados novos) não pode trocar a tela */
@@ -2968,18 +2994,19 @@ async function admCadEditar(i) {
 /* ----- login com e-mail e senha (endereço do app sem nada depois) ----- */
 const SEMPARAM = !location.search || location.search === '?';
 const diaSem = iso => ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'][new Date(iso + 'T12:00:00').getDay()];
-function sessaoSalvar(r) { lsSet('bt_sessao_setores', JSON.stringify(r.setores || [])); lsSet('bt_sessao', r.s); lsSet('bt_sessao_nome', r.nome); lsSet('bt_sessao_nivel', r.nivel); lsSet('bt_sessao_ctrl', (r.destino && r.destino.controle) || ''); lsSet('bt_sessao_app', (r.destino && r.destino.app) || ''); }
-function sair() { ['bt_sessao', 'bt_sessao_nome', 'bt_sessao_nivel', 'bt_sessao_ctrl', 'bt_sessao_app'].forEach(k => lsSet(k, null)); try { Object.keys(localStorage).filter(k => k.indexOf('bt_cache_') === 0).forEach(k => localStorage.removeItem(k)); } catch (e) {} location.href = location.origin + location.pathname; }
+function sessaoSalvar(r) { if (r.perms) lsSet('bt_sessao_perms', JSON.stringify(r.perms)); if (r.destino) lsSet('bt_sessao_links', JSON.stringify(r.destino)); lsSet('bt_sessao_setores', JSON.stringify(r.setores || [])); lsSet('bt_sessao', r.s); lsSet('bt_sessao_nome', r.nome); lsSet('bt_sessao_nivel', r.nivel); lsSet('bt_sessao_ctrl', (r.destino && r.destino.controle) || ''); lsSet('bt_sessao_app', (r.destino && r.destino.app) || ''); }
+function sair() { ['bt_sessao', 'bt_sessao_nome', 'bt_sessao_nivel', 'bt_sessao_ctrl', 'bt_sessao_app', 'bt_sessao_perms', 'bt_sessao_links', 'bt_sessao_setores'].forEach(k => lsSet(k, null)); try { Object.keys(localStorage).filter(k => k.indexOf('bt_cache_') === 0).forEach(k => localStorage.removeItem(k)); } catch (e) {} location.href = location.origin + location.pathname; }
 function barraSessao() {
   if (!lsGet('bt_sessao') || document.getElementById('barSes')) return;
   const ctrl = lsGet('bt_sessao_ctrl');
   const b = document.createElement('div'); b.id = 'barSes';
   b.style.cssText = 'display:flex;gap:6px;justify-content:flex-end;max-width:640px;margin:10px auto -6px;padding:0 16px';
-  b.innerHTML = (ctrl ? `<a class="btn" style="padding:6px 10px;font-size:12px;text-decoration:none;color:inherit" href="${esc(ctrl)}" title="Abrir o Controle (painel completo)">🖥️ Controle</a>` : '') +
+  const nv = lsGet('bt_sessao_nivel');
+  b.innerHTML = (nv === 'ADMIN' || nv === 'COORDENADOR' ? `<a class="btn" style="padding:6px 10px;font-size:12px;text-decoration:none;color:inherit" href="painel.html" title="Voltar ao painel principal">🏠 Painel</a>` : '') +
     `<button class="btn" style="padding:6px 10px;font-size:12px" onclick="if(confirm('Sair deste aparelho?'))sair()" title="${esc(lsGet('bt_sessao_nome') || '')}">⎋ Sair</button>`;
   const app = document.getElementById('app'); app.parentNode.insertBefore(b, app);
   // confere a sessão sem atrasar a tela: se foi desativada ou a senha foi zerada, volta para o login
-  apiGet({ f: 'sessao', s: lsGet('bt_sessao') }).then(d => { if (d.setores) lsSet('bt_sessao_setores', JSON.stringify(d.setores)); if (d.destino) { lsSet('bt_sessao_app', d.destino.app || ''); lsSet('bt_sessao_ctrl', d.destino.controle || ''); } })
+  apiGet({ f: 'sessao', s: lsGet('bt_sessao') }).then(d => { if (d.setores) lsSet('bt_sessao_setores', JSON.stringify(d.setores)); if (d.perms) lsSet('bt_sessao_perms', JSON.stringify(d.perms)); if (d.nivel) lsSet('bt_sessao_nivel', d.nivel); if (d.destino) { lsSet('bt_sessao_links', JSON.stringify(d.destino)); lsSet('bt_sessao_app', d.destino.app || ''); lsSet('bt_sessao_ctrl', d.destino.controle || ''); } })
     .catch(e => { if (/SESSAO/.test(e.message || '')) sair(); });
 }
 /* ---------- Etapa 3: o login é a conta do BTLOG (mesmo e-mail e senha) ---------- */
@@ -3047,7 +3074,7 @@ async function initLogin() {
 
 /* ----- coordenador (?k=): vê a escala e manda os links, sem alterar nada ----- */
 const COORDG = new URLSearchParams(location.search).get('k') || '';
-const CG = { aba: '', q: '', d: null };   // sem aba escolhida: abre na primeira (Alerta, se houver evento hoje e a permissão)
+const CG = { aba: new URLSearchParams(location.search).get('tab') || '', abaUser: new URLSearchParams(location.search).get('tab') ? 1 : 0, q: '', d: null };   // sem aba escolhida: abre na primeira (Alerta, se houver evento hoje e a permissão)
 function cgEnviar(link, titulo, texto) {
   if (navigator.share) navigator.share({ title: titulo, text: texto, url: link }).catch(() => {});
   else window.open('https://wa.me/?text=' + encodeURIComponent(texto + '\n' + link), '_blank');
