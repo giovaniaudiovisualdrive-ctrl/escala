@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
+<script>/* endereço antigo → endereço novo (o login e os links ficam todos em equipe.basetecnicalog.com.br) */
+(function () { try { if (location.hostname === 'basetecnica-agenda.github.io') { var f = localStorage.getItem('bt_fila'); if (!f || f === '[]') location.replace('https://equipe.basetecnicalog.com.br' + location.pathname + location.search + location.hash); } } catch (e) {} })();</script>
+
 <base target="_top">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -356,25 +359,55 @@ async function run(fn, args) {
 }
 
 /* ---------------- Carregar ---------------- */
+/* abre na hora: primeiro a última cópia deste aparelho ou a cópia rápida (Supabase); a planilha confere logo em seguida */
+const PNC = { k: 'bt_cache_pn', url: 'https://stsqoukejyeodtydxycg.supabase.co/rest/v1/rpc/esc_ler', key: 'sb_publishable_Xa-2IkEFf-5Db-XdKupZPA_Pawtoo_m' };
+function pnToken() {
+  if (ADMIN_KEY) return ADMIN_KEY;
+  try { const L = JSON.parse(localStorage.getItem('bt_sessao_links') || '{}'); for (const u of [L.adm, L.coord]) { if (!u) continue; const q = new URL(u).searchParams; const t = q.get('a') || q.get('k'); if (t) return t; } } catch (e) {}
+  return '';
+}
+async function pnEspelho() {
+  try {
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 2500);
+    const r = await fetch(PNC.url, { method: 'POST', credentials: 'omit', signal: ac.signal, headers: { apikey: PNC.key, Authorization: 'Bearer ' + PNC.key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_chave: 'painel:', p_token: pnToken() || null }) });
+    clearTimeout(tm); if (!r.ok) return null;
+    const j = await r.json();
+    return j && j.dados && j.dados.events && Date.now() - j.em < 6 * 3600000 ? j.dados : null;
+  } catch (e) { return null; }
+}
+function pnAplicar(d, silent, keepScroll, dScroll) {
+  S.data = d; S.sheet = d.sheet;
+  if (S.person.ag) S.person.stale = true;
+  const sel = $('#sheetSel');
+  sel.innerHTML = S.data.sheets.map(n => `<option ${n === S.sheet ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  const issues = S.data.conflicts.length + S.data.gaps.length + divergent().length + realEvents().reduce((n, e) => n + (e.noPhaseDays || []).length, 0);
+  const nb = $('#nbIssues'); nb.textContent = issues; nb.className = 'badge' + (S.data.conflicts.length ? ' red' : issues ? ' amber' : '');
+  $('#footInfo').textContent = 'Sincronizado às ' + new Date(S.data.updatedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  render();
+  if (silent) $('#content').scrollTop = keepScroll;
+  if (S.drawer != null && $('#drawer').classList.contains('on')) {
+    const ev = S.data.events.find(e => e.row === S.drawer);
+    if (ev) { showEvent(ev.id, true); if ($('#drawer .bd')) $('#drawer .bd').scrollTop = dScroll; } else closeDrawer();
+  }
+}
 async function load(sheet, silent) {
-  if (!silent) loading(true);
+  const primeira = !S.data && !sheet && IS_CONTROLE;
+  if (!silent && !primeira) loading(true);
   try {
     const keepScroll = $('#content').scrollTop, dScroll = $('#drawer .bd') ? $('#drawer .bd').scrollTop : 0;
-    S.data = await api('getData', sheet || S.sheet || (PANEL_MODE === 'web' || PANEL_MODE === 'controle' ? '__ATUAL__' : null));
-    S.sheet = S.data.sheet;
-    S.lastCheck = Date.now(); S.liveErr = false; paintLive();
-    if (S.person.ag) S.person.stale = true;
-    const sel = $('#sheetSel');
-    sel.innerHTML = S.data.sheets.map(n => `<option ${n === S.sheet ? 'selected' : ''}>${esc(n)}</option>`).join('');
-    const issues = S.data.conflicts.length + S.data.gaps.length + divergent().length + realEvents().reduce((n, e) => n + (e.noPhaseDays || []).length, 0);
-    const nb = $('#nbIssues'); nb.textContent = issues; nb.className = 'badge' + (S.data.conflicts.length ? ' red' : issues ? ' amber' : '');
-    $('#footInfo').textContent = 'Sincronizado às ' + new Date(S.data.updatedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-    render();
-    if (silent) $('#content').scrollTop = keepScroll;
-    if (S.drawer != null && $('#drawer').classList.contains('on')) {
-      const ev = S.data.events.find(e => e.row === S.drawer);
-      if (ev) { showEvent(ev.id, true); if ($('#drawer .bd')) $('#drawer .bd').scrollTop = dScroll; } else closeDrawer();
+    const pServ = api('getData', sheet || S.sheet || (PANEL_MODE === 'web' || PANEL_MODE === 'controle' ? '__ATUAL__' : null));
+    if (primeira) {
+      let rap = null; try { rap = JSON.parse(localStorage.getItem(PNC.k) || 'null'); } catch (e) {}
+      if (!rap) { loading(true); rap = await Promise.race([pnEspelho(), pServ.then(() => null, () => null)]); }
+      if (rap && rap.events && !S.data) { pnAplicar(rap, false, 0, 0); silent = true; loading(false); $('#footInfo').textContent = '⟳ Conferindo com a planilha…'; }
+      if (rap && rap.events) pnEspelho().then(e => { if (e && !S.lastCheck && S.data && new Date(e.updatedAt) > new Date(S.data.updatedAt)) { pnAplicar(e, true, $('#content').scrollTop, 0); $('#footInfo').textContent = '⟳ Conferindo com a planilha…'; } });
     }
+    const d = await pServ;
+    if (!d) return;
+    S.lastCheck = Date.now(); S.liveErr = false; paintLive();
+    pnAplicar(d, silent, keepScroll, dScroll);
+    if (IS_CONTROLE && d.sheet && (!sheet || primeira)) { try { localStorage.setItem(PNC.k, JSON.stringify(d)); } catch (e) {} }
   } catch (e) { toast('⚠ Não consegui ler a planilha: ' + esc(e && e.message || e), true); }
   finally { loading(false); }
 }
@@ -1297,7 +1330,7 @@ async function authGet(p) { const r = await fetch(API_URL + '?' + new URLSearchP
 async function authPost(b) { const r = await fetch(API_URL, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(b) }); const d = await r.json(); if (d.erro) throw new Error(d.erro); return d; }
 /** Links que o servidor manda (endereço antigo do GitHub) abrem neste mesmo site — o login fica guardado por endereço. */
 function mesmoSite(u) { return String(u || '').replace(/^https:\/\/(basetecnica-agenda\.github\.io|giovaniaudiovisualdrive-ctrl\.github\.io\/escala|equipe\.basetecnicalog\.com\.br)\//, location.origin + location.pathname.replace(/[^/]*$/, '')); }
-function sairControle(msg) { try { if (msg) sessionStorage.setItem('bt_login_msg', msg); } catch (e) {} ['bt_sessao', 'bt_sessao_nome', 'bt_sessao_nivel', 'bt_sessao_ctrl', 'bt_sessao_app', 'bt_sessao_perms', 'bt_sessao_links', 'bt_sessao_setores'].forEach(k => lsS(k, null)); location.href = location.origin + location.pathname; }
+function sairControle(msg) { try { if (msg) sessionStorage.setItem('bt_login_msg', msg); } catch (e) {} ['bt_sessao', 'bt_sessao_nome', 'bt_sessao_nivel', 'bt_sessao_ctrl', 'bt_sessao_app', 'bt_sessao_perms', 'bt_sessao_links', 'bt_sessao_setores', 'bt_cache_pn'].forEach(k => lsS(k, null)); location.href = location.origin + location.pathname; }
 const BTLOG = { auth: 'https://stsqoukejyeodtydxycg.supabase.co/auth/v1/token?grant_type=password', key: 'sb_publishable_Xa-2IkEFf-5Db-XdKupZPA_Pawtoo_m', site: 'https://btlog.basetecnicalog.com.br/' };
 async function loginBtlogPainel(email, senha) {
   let r, d;
