@@ -2703,7 +2703,7 @@ function fichaLer() {
 }
 /* ADM: editar o cadastro de qualquer técnico */
 /* ---------- 🗓 GRADE DO MÊS: o mês inteiro como na planilha (ADM edita, coordenação vê) ---------- */
-const GR = (() => { let p = {}; try { p = JSON.parse(localStorage.getItem('bt_grade') || '{}'); } catch (e) {} return { modo: '', d: null, mes: '', carregando: false, q: '', foco: null,
+const GR = (() => { let p = {}; try { p = JSON.parse(localStorage.getItem('bt_grade') || '{}'); } catch (e) {} return { modo: '', d: null, mes: '', carregando: false, q: '', foco: null, st: '',
   layout: p.layout || 'evento', fin: p.fin !== false, vaga: !!p.vaga, inat: p.inat !== false, timer: null, cores: { setor: p.setor || {}, fase: p.fase || {}, status: p.status || {} }, prefOk: false }; })();
 const GR_SEM = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 function grPrefObj() { const c = GR.cores || {}; return { layout: GR.layout, fin: GR.fin, vaga: GR.vaga, inat: GR.inat, setor: c.setor || {}, fase: c.fase || {}, status: c.status || {} }; }
@@ -2758,11 +2758,36 @@ async function gradeCarregar(mes) {
   GR.carregando = false;
   gradeDraw();
 }
+/* fase do evento pelas datas (a ATENÇÃO é à parte: só enquanto a lista está A FAZER) */
+const GR_ETAPAS = [['breve', 'EM BREVE'], ['exec', 'EM EXECUÇÃO'], ['fin', 'EVENTO FINALIZADO'], ['canc', 'CANCELADO']];
+function grDt(s) { const m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(s || ''); return m ? new Date(+m[3], +m[2] - 1, +m[1]) : null; }
+function grEtapa(e) {
+  const st = norm(e.status);
+  if (/CANCEL/.test(st) || /CANCEL/.test(norm(e.lista))) return 'canc';
+  if (/FINALIZ/.test(st)) return 'fin'; if (/EXECU/.test(st)) return 'exec'; if (/BREVE/.test(st)) return 'breve';
+  const ini = grDt(e.start), fim = grDt(e.end) || ini, h = new Date(); h.setHours(0, 0, 0, 0);
+  if (!ini) return /FINALIZ/.test(norm(e.status)) ? 'fin' : /EXECU/.test(norm(e.status)) ? 'exec' : 'breve';
+  return h > fim ? 'fin' : h < ini ? 'breve' : 'exec';
+}
+function grFaseTxt(e) { return (GR_ETAPAS.find(f => f[0] === grEtapa(e)) || ['', ''])[1]; }
+function grAtt(e) { const f = grEtapa(e); return f !== 'fin' && f !== 'canc' && /A FAZER/.test(norm(e.lista)); }
+function grAttTag(e) { return grAtt(e) ? `<span class="gst" style="background:${grStatusCor('ATENÇÃO')};color:${grStatusTxt('ATENÇÃO')};font-size:10px;padding:2px 6px;margin-left:4px" title="Lista A FAZER: some quando a lista ficar feita">⚠ ATENÇÃO</span>` : ''; }
+function grAbas() {
+  const evs = GR.d.eventos, n = k => evs.filter(e => k === 'att' ? grAtt(e) : grEtapa(e) === k).length;
+  const b = (k, l, cor, txt) => `<button class="btn ${GR.st === k ? 'on' : ''}" style="${cor ? `background:${cor};color:${txt};border:0;${GR.st === k ? 'outline:3px solid var(--accent);' : 'opacity:.85;'}` : ''}font-weight:800" onclick="GR.st='${k}';GR.foco=null;gradeDraw()">${l}</button>`;
+  return `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+    ${b('', 'Todos (' + evs.length + ')')}
+    ${b('att', '⚠ Atenção (' + n('att') + ')', grStatusCor('ATENÇÃO'), grStatusTxt('ATENÇÃO'))}
+    <span style="width:1px;height:22px;background:var(--line);margin:0 4px"></span>
+    ${GR_ETAPAS.map(([k, t]) => b(k, (k === 'breve' ? 'Em breve' : k === 'exec' ? 'Em execução' : k === 'fin' ? 'Finalizados' : 'Cancelados') + ' (' + n(k) + ')', grStatusCor(t), grStatusTxt(t))).join('')}
+  </div>`;
+}
 function grEventos() {
   const D = GR.d, q = norm(GR.q);
   return D.eventos.filter(e => {
     if (GR.foco != null && GR.layout === 'evento') return e.row === GR.foco;
-    if (GR.fin && /FINALIZ|CANCEL/.test(norm(e.status))) return false;
+    if (GR.st) { if (GR.st === 'att' ? !grAtt(e) : grEtapa(e) !== GR.st) return false; }
+    else if (GR.fin && /fin|canc/.test(grEtapa(e))) return false;
     if (GR.vaga && !e.faltando) return false;
     if (q && !norm([e.nome, e.os, e.local, e.vendedor].join(' ')).includes(q) && !e.roles.some(r => r.cells.some(c => norm(c).includes(q)))) return false;
     return true;
@@ -2790,8 +2815,8 @@ function grLayoutEvento(evs) {
   evs.forEach(e => {
     const i = D.eventos.indexOf(e);
     const roles = e.roles.map((r, j) => ({ r, j })).filter(({ r }) => !GR.inat || e.ativos.some(d => !GR_INA(norm(r.cells[d - 1])) && !(!r.cells[d - 1] && grDisp(e, r.role, d))) || r.cells.some(c => grNomes(c).length));
-    const stSty = `background:${grStatusCor(e.status)};color:${grStatusTxt(e.status)}`;
-    const info = (ed ? `<button class="gst" style="${stSty}" onclick="grStatus(${i})" title="Mudar status">${esc(e.status || '—')} ▾</button>` : `<span class="gst" style="${stSty}">${esc(e.status || '—')}</span>`) + `
+    const fz = grFaseTxt(e) || e.status, stSty = `background:${grStatusCor(fz)};color:${grStatusTxt(fz)}`;
+    const info = (ed ? `<button class="gst" style="${stSty}" onclick="grStatus(${i})" title="Mudar status">${esc(fz || '—')} ▾</button>` : `<span class="gst" style="${stSty}">${esc(fz || '—')}</span>`) + grAttTag(e) + `
       <div class="gnome">${esc(e.nome)}</div>
       ${e.os ? `<div class="gos">${esc(e.os)}</div>` : ''}
       ${e.vendedor ? `<span class="gtag vd" title="Vendedor" style="font-size:11px">${esc(e.vendedor)}</span>` : ''}
@@ -2861,7 +2886,7 @@ function grLayoutTimeline(evs) {
       cels += `<td class="tl ${hoje ? 'hoje' : ''}" colspan="${n}"><span class="gbar" style="background:${grFaseCor(f) || '#5b6470'}${vag ? ';box-shadow:inset 0 -4px 0 #ff5b5f' : ''}" title="${esc(tit)}" ${foco}>${esc(f || 'ATIVO')}<small>👥 ${pes}${vag ? ` · ⚠ ${vag} vaga${vag > 1 ? 's' : ''}` : ' · ✓'}</small></span></td>`;
       d = fim + 1;
     }
-    h += `<tr><td class="fx1" style="cursor:pointer;padding:6px 8px" ${foco}><span class="gst" style="background:${grStatusCor(e.status)};color:${grStatusTxt(e.status)};font-size:11px;padding:3px 6px;margin-bottom:4px">${esc(e.status || '—')}</span><b style="font-size:13px">${esc(e.nome)}</b><div style="font-size:11px;font-weight:700;margin-top:2px">${esc([e.os, e.vendedor].filter(Boolean).join(' · '))}</div><div class="muted" style="font-size:11px">${esc(e.local || '')}</div></td>
+    h += `<tr><td class="fx1" style="cursor:pointer;padding:6px 8px" ${foco}><span class="gst" style="background:${grStatusCor(grFaseTxt(e) || e.status)};color:${grStatusTxt(grFaseTxt(e) || e.status)};font-size:11px;padding:3px 6px;margin-bottom:4px">${esc(grFaseTxt(e) || e.status || '—')}</span>${grAttTag(e)}<b style="font-size:13px">${esc(e.nome)}</b><div style="font-size:11px;font-weight:700;margin-top:2px">${esc([e.os, e.vendedor].filter(Boolean).join(' · '))}</div><div class="muted" style="font-size:11px">${esc(e.local || '')}</div></td>
       <td class="fx2" style="font-size:13px">${e.faltando ? `<span style="color:var(--red)">⚠ ${e.faltando}<div style="font-size:9px">vagas no total</div></span>` : '<span style="color:var(--ok)">✓ completo</span>'}</td>${cels}</tr>`;
   });
   return `<table class="grade">${grCabecalho('Evento', 'Vagas')}<tbody>${h || '<tr><td class="fx1 muted" colspan="2">Nenhum evento.</td></tr>'}</tbody></table>`;
@@ -2873,6 +2898,7 @@ function gradeDraw() {
   const totVagas = evs.reduce((s, e) => s + e.faltando, 0);
   const L = [['evento', '📋 Grade por evento'], ['tecnico', '👤 Por técnico'], ['timeline', '📈 Linha do tempo']];
   box.innerHTML = `<div class="card" style="padding:12px">
+      ${grAbas()}
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <select id="grMes" style="margin:0;max-width:300px">${D.abas.map(a => `<option ${a === D.aba ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>
         <div class="gseg">${L.map(([k, l]) => `<button class="btn ${GR.layout === k ? 'on' : ''}" onclick="GR.layout='${k}';GR.foco=null;grSalvarPref();gradeDraw()">${l}</button>`).join('')}</div>
