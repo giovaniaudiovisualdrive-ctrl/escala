@@ -353,7 +353,7 @@ async function pedirJson(url, op) {
   if (d.erro) throw new Error(d.erro); return d;
 }
 /* ---------- Espelho no Supabase (migração, etapa 1): abre rápido com a cópia e confere com o servidor logo depois ---------- */
-const ESP = { url: 'https://stsqoukejyeodtydxycg.supabase.co/rest/v1/rpc/esc_ler', key: 'sb_publishable_Xa-2IkEFf-5Db-XdKupZPA_Pawtoo_m', usados: new Set(), maxIdade: 20 * 60000 };
+const ESP = { url: 'https://stsqoukejyeodtydxycg.supabase.co/rest/v1/rpc/esc_ler', key: 'sb_publishable_Xa-2IkEFf-5Db-XdKupZPA_Pawtoo_m', usados: new Set(), maxIdade: 12 * 3600000 };
 function espSujo() { try { return Date.now() - (+localStorage.getItem('esc_sujo') || 0) < 10 * 60000; } catch (e) { return false; } }
 async function espLer(chave, token) {
   const tipo = chave.split(':')[0];   // grade: só a 1ª leitura de qualquer mês (as seguintes vão ao servidor)
@@ -2549,6 +2549,8 @@ async function initAdm() {
   document.title = 'Administração de horários';
   const ck = 'bt_cache_adm_' + ADM.slice(-8);
   try { const c = JSON.parse(lsGet(ck) || 'null'); if (c && c.cfg) { AD.d = c; AD.velho = true; admDraw(); document.getElementById('load').style.display = 'none'; } } catch (e) { /* sem cache */ }
+  // grade aberta direto (painel): não espera os dados da ADM, que são lentos; a grade vem da cópia rápida
+  if (!AD.d && AD.tab === 'grade') { document.getElementById('app').innerHTML = '<div id="gradeBox"></div>'; document.getElementById('load').style.display = 'none'; gradeIniciar('adm'); }
   try {
     const velho = AD.d ? JSON.stringify(AD.d) : '';
     await admCarregar();
