@@ -3205,13 +3205,15 @@ async function loginBtlog(email, senha) {
   try { const v = await apiPost({ acao: 'auth_login', email, senha }); v.antiga = true; return v; }
   catch (e2) { throw new Error('E-mail ou senha incorretos. Use a mesma conta do BTLOG.'); }
 }
+/** Links que o servidor manda (endereço antigo do GitHub) abrem neste mesmo site — o login fica guardado por endereço. */
+function mesmoSite(u) { return String(u || '').replace(/^https:\/\/(basetecnica-agenda\.github\.io|giovaniaudiovisualdrive-ctrl\.github\.io\/escala|equipe\.basetecnicalog\.com\.br)\//, location.origin + location.pathname.replace(/[^/]*$/, '')); }
 async function initLogin() {
   document.title = 'Entrar · ' + VIS.nome;
   const app = document.getElementById('app'), load = document.getElementById('load');
   const s = lsGet('bt_sessao');
-  if (s && lsGet('bt_sessao_app')) { location.replace(lsGet('bt_sessao_app')); return; }   // abre na hora; barraSessao confere a sessão
+  if (s && lsGet('bt_sessao_app')) { location.replace(mesmoSite(lsGet('bt_sessao_app'))); return; }   // abre na hora; barraSessao confere a sessão
   if (s) {
-    try { const d = await apiGet({ f: 'sessao', s }); if (d.destino && d.destino.app) { lsSet('bt_sessao_ctrl', d.destino.controle || ''); lsSet('bt_sessao_app', d.destino.app); location.replace(d.destino.app); return; } }
+    try { const d = await apiGet({ f: 'sessao', s }); if (d.destino && d.destino.app) { lsSet('bt_sessao_ctrl', d.destino.controle || ''); lsSet('bt_sessao_app', d.destino.app); location.replace(mesmoSite(d.destino.app)); return; } }
     catch (e) { if (/SESSAO/.test(e.message || '')) ['bt_sessao', 'bt_sessao_nome', 'bt_sessao_nivel', 'bt_sessao_ctrl'].forEach(k => lsSet(k, null)); }
   }
   load.style.display = 'none';
@@ -3236,9 +3238,9 @@ async function initLogin() {
       sessaoSalvar(r); lsSet('bt_ult_email', L.email);
       if (r.antiga) {   // entrou com a senha antiga da escala: avisa para criar a conta no BTLOG
         document.getElementById('lgMsg').innerHTML = `<div class="msg-ok" style="margin-top:12px">Entrou com a senha antiga da escala. Crie a sua conta no <a href="${BTLOG.site}" target="_blank" rel="noopener">BTLOG</a> com este mesmo e-mail: em breve o login será só por lá.</div>`;
-        setTimeout(() => location.replace(r.destino.app), 4500); return;
+        setTimeout(() => location.replace(mesmoSite(r.destino.app)), 4500); return;
       }
-      location.replace(r.destino.app);
+      location.replace(mesmoSite(r.destino.app));
     };
     const erro = e => { go.disabled = false; document.getElementById('lgMsg').innerHTML = `<div class="msg-err">⚠ ${esc(e.message || e)}</div>`; };
     go.onclick = async () => {

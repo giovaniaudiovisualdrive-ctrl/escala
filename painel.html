@@ -289,7 +289,7 @@ function api(fn, ...args) {
     if (window.MOCK_API) return window.MOCK_API[fn](ADMIN_KEY, ...args).then(res, rej);
     fetch(API_URL, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(ADMIN_KEY ? { acao: 'painel', k: ADMIN_KEY, fn, args } : { acao: 'painel', s: SESSAO, fn, args }) })
-      .then(r => r.json()).then(d => { if (d && d.erro && /^LOGIN/.test(d.erro)) { sairControle(); return; } d && d.erro ? rej(new Error(d.erro)) : res(d ? d.r : d); })
+      .then(r => r.json()).then(d => { if (d && d.erro && /^LOGIN/.test(d.erro)) { sairControle(String(d.erro).replace(/^LOGIN:\s*/, '')); return; } d && d.erro ? rej(new Error(d.erro)) : res(d ? d.r : d); })
       .catch(e => rej(new Error('Sem conexão com o servidor. Verifique a internet.')));
   });
 }
@@ -413,7 +413,7 @@ const divergent = () => realEvents().filter(e => e.computedStatus && norm(e.stat
 const TITLES = { overview: 'Visão geral', events: 'Eventos', team: 'Agenda da equipe', person: 'Agenda individual', ponto: 'Horários dos prestadores (check-in / check-out)', chat: 'Atendimento', issues: 'Pendências', assign: 'Escalar técnico', create: 'Novo evento' };
 document.querySelectorAll('.nav').forEach(b => b.onclick = () => go(b.dataset.view));
 function go(view) {
-  if (view === 'adm') { const L = papel().links; if (L.adm) location.href = L.adm; return; }
+  if (view === 'adm') { const L = papel().links; if (L.adm) location.href = mesmoSite(L.adm); return; }
   S.view = view;
   document.querySelectorAll('.nav').forEach(b => b.classList.toggle('on', b.dataset.view === view));
   closeDrawer(); render(); $('#content').scrollTop = 0;
@@ -1295,7 +1295,9 @@ const lsS = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStor
 const APP_URL = location.origin + location.pathname.replace(/painel\.html$/, '');
 async function authGet(p) { const r = await fetch(API_URL + '?' + new URLSearchParams(Object.assign(p, { _: Date.now() })), { credentials: 'omit', cache: 'no-store' }); const d = await r.json(); if (d.erro) throw new Error(d.erro); return d; }
 async function authPost(b) { const r = await fetch(API_URL, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(b) }); const d = await r.json(); if (d.erro) throw new Error(d.erro); return d; }
-function sairControle() { ['bt_sessao', 'bt_sessao_nome', 'bt_sessao_nivel', 'bt_sessao_ctrl', 'bt_sessao_app', 'bt_sessao_perms', 'bt_sessao_links', 'bt_sessao_setores'].forEach(k => lsS(k, null)); location.href = location.origin + location.pathname; }
+/** Links que o servidor manda (endereço antigo do GitHub) abrem neste mesmo site — o login fica guardado por endereço. */
+function mesmoSite(u) { return String(u || '').replace(/^https:\/\/(basetecnica-agenda\.github\.io|giovaniaudiovisualdrive-ctrl\.github\.io\/escala|equipe\.basetecnicalog\.com\.br)\//, location.origin + location.pathname.replace(/[^/]*$/, '')); }
+function sairControle(msg) { try { if (msg) sessionStorage.setItem('bt_login_msg', msg); } catch (e) {} ['bt_sessao', 'bt_sessao_nome', 'bt_sessao_nivel', 'bt_sessao_ctrl', 'bt_sessao_app', 'bt_sessao_perms', 'bt_sessao_links', 'bt_sessao_setores'].forEach(k => lsS(k, null)); location.href = location.origin + location.pathname; }
 const BTLOG = { auth: 'https://stsqoukejyeodtydxycg.supabase.co/auth/v1/token?grant_type=password', key: 'sb_publishable_Xa-2IkEFf-5Db-XdKupZPA_Pawtoo_m', site: 'https://btlog.basetecnicalog.com.br/' };
 async function loginBtlogPainel(email, senha) {
   let r, d;
@@ -1313,12 +1315,13 @@ function guardarSessao(r) {
 function irPara(r) {
   guardarSessao(r);
   if (r.nivel === 'ADMIN' || r.nivel === 'COORDENADOR') location.replace(location.origin + location.pathname);   // o painel abre com o login
-  else location.replace(r.destino.app);   // técnico: a agenda dele
+  else location.replace(mesmoSite(r.destino.app));   // técnico: a agenda dele
 }
 async function loginControle() {
   const s = lsG('bt_sessao');
   if (s) { try { const d = await authGet({ f: 'sessao', s }); return irPara(Object.assign({ s }, d)); } catch (e) { if (/SESSAO/.test(e.message || '')) ['bt_sessao', 'bt_sessao_nome', 'bt_sessao_nivel', 'bt_sessao_ctrl'].forEach(k => lsS(k, null)); } }
-  const L = { passo: 'senha', email: lsG('bt_ult_email') || '', msg: '' };
+  let aviso = ''; try { aviso = sessionStorage.getItem('bt_login_msg') || ''; sessionStorage.removeItem('bt_login_msg'); } catch (e) {}
+  const L = { passo: 'senha', email: lsG('bt_ult_email') || '', msg: aviso ? `<span style="color:var(--red,#ff5b5f);font-weight:600">⚠ ${esc(aviso)}</span>` : '' };
   const box = document.createElement('div'); box.id = 'loginCtl';
   box.style.cssText = 'position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:20px;overflow:auto';
   document.body.appendChild(box);
@@ -1372,8 +1375,8 @@ if (IS_CONTROLE && !ADMIN_KEY && !SESSAO) loginControle();
 else {
   if (IS_CONTROLE && !ADMIN_KEY) {
     menuPorPapel();
-    authGet({ f: 'sessao', s: SESSAO }).then(d => { guardarSessao(d); menuPorPapel(); if (d.nivel !== 'ADMIN' && d.nivel !== 'COORDENADOR') location.replace(d.destino.app); })
-      .catch(e => { if (/SESSAO/.test(e.message || '')) sairControle(); });
+    authGet({ f: 'sessao', s: SESSAO }).then(d => { guardarSessao(d); menuPorPapel(); if (d.nivel !== 'ADMIN' && d.nivel !== 'COORDENADOR') location.replace(mesmoSite(d.destino.app)); })
+      .catch(e => { if (/SESSAO/.test(e.message || '')) sairControle('O servidor não aceitou o seu login neste aparelho. Entre de novo.'); });
   } else menuPorPapel();
   load();
   if (IS_CONTROLE && lsG('bt_sessao')) {
