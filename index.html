@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <script>/* endereço antigo → endereço novo (o login e os links ficam todos em equipe.basetecnicalog.com.br) */
-(function () { try { if (location.hostname === 'basetecnica-agenda.github.io') { var f = localStorage.getItem('bt_fila'); if (!f || f === '[]') location.replace('https://equipe.basetecnicalog.com.br' + location.pathname + location.search + location.hash); } } catch (e) {} })();</script>
+(function () { try { var h = location.hostname, p = location.pathname; if (h === 'giovaniaudiovisualdrive-ctrl.github.io') p = p.replace(/^\/escala(\/|$)/, '/'); if (h === 'basetecnica-agenda.github.io' || h === 'giovaniaudiovisualdrive-ctrl.github.io') { var f = localStorage.getItem('bt_fila'); if (!f || f === '[]') location.replace('https://equipe.basetecnicalog.com.br' + p + location.search + location.hash); } } catch (e) {} })();</script>
 
 <base target="_top">
 <meta charset="utf-8">
