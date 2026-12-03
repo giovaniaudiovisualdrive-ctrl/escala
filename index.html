@@ -2187,7 +2187,7 @@ function admDraw() {
       <div id="lMsg"></div><button class="btn pri" style="margin-top:12px" id="lGo">Salvar local</button></div>`;
   }
   app.style.maxWidth = '980px';
-  app.innerHTML = `<header>${logoHtml()}<div><h1>Administração de horários</h1><div class="sub">${esc(D.email)} · diária ${D.cfg.base} h · adicionais até ${fmtH(D.cfg.limite)}${D.cfg.exigirLocal ? ' · localização obrigatória' : ''}</div></div></header>
+  app.innerHTML = `<header>${logoHtml()}<div><h1>Administração de horários</h1><div class="sub">${esc(D.email)} · diária ${D.cfg.base} h · adicionais até ${fmtH(D.cfg.limite)}${D.cfg.exigirLocal ? ' · localização obrigatória' : ''}</div></div><a class="btn" href="${esc(admPainelLink(D))}" style="margin-left:auto;padding:8px 12px;font-size:13px;text-decoration:none;color:inherit;white-space:nowrap" title="Voltar ao painel principal (Controle)">🏠 Painel</a></header>
     ${AD.velho ? '<div id="admVelho" class="muted" style="font-size:12px;margin:0 0 10px">⟳ Atualizando com os dados mais novos…</div>' : ''}
     ${nCont && AD.tab !== 'cont' ? `<div class="card" style="border-color:var(--amber);cursor:pointer;padding:12px 16px" onclick="AD.tab='cont';admDraw()"><b>💰 ${nCont} ${nCont > 1 ? 'contestações' : 'contestação'} de diárias aguardando resposta</b> <span class="muted" style="font-size:12px">· toque para ver</span></div>` : ''}
     <div class="tabs" style="flex-wrap:wrap">${tabs.map(([k, l]) => `<button class="btn ${AD.tab === k ? 'on' : ''}" onclick="AD.tab='${k}';${k === 'conv' ? 'CVS.d=null;' : ''}admDraw()">${l}</button>`).join('')}</div>${body}
@@ -3173,13 +3173,19 @@ const SEMPARAM = !location.search || location.search === '?';
 const diaSem = iso => ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'][new Date(iso + 'T12:00:00').getDay()];
 function sessaoSalvar(r) { if (r.perms) lsSet('bt_sessao_perms', JSON.stringify(r.perms)); if (r.destino) lsSet('bt_sessao_links', JSON.stringify(r.destino)); lsSet('bt_sessao_setores', JSON.stringify(r.setores || [])); lsSet('bt_sessao', r.s); lsSet('bt_sessao_nome', r.nome); lsSet('bt_sessao_nivel', r.nivel); lsSet('bt_sessao_ctrl', (r.destino && r.destino.controle) || ''); lsSet('bt_sessao_app', (r.destino && r.destino.app) || ''); }
 function sair() { ['bt_sessao', 'bt_sessao_nome', 'bt_sessao_nivel', 'bt_sessao_ctrl', 'bt_sessao_app', 'bt_sessao_perms', 'bt_sessao_links', 'bt_sessao_setores'].forEach(k => lsSet(k, null)); try { Object.keys(localStorage).filter(k => k.indexOf('bt_cache_') === 0).forEach(k => localStorage.removeItem(k)); } catch (e) {} location.href = location.origin + location.pathname; }
+/** Link do painel principal a partir do ADM: com login vai direto; sem login usa o link do Controle (mesmo endereço deste site). */
+function admPainelLink(D) {
+  if (lsGet('bt_sessao') && lsGet('bt_sessao_nivel') === 'ADMIN') return 'painel.html';
+  const l = (D && D.painelLink) || '';
+  return l ? l.replace(/^https?:\/\/[^/]+\//, location.origin + location.pathname.replace(/[^/]*$/, '')) : 'painel.html';
+}
 function barraSessao() {
   if (!lsGet('bt_sessao') || document.getElementById('barSes')) return;
   const ctrl = lsGet('bt_sessao_ctrl');
   const b = document.createElement('div'); b.id = 'barSes';
   b.style.cssText = 'display:flex;gap:6px;justify-content:flex-end;max-width:640px;margin:10px auto -6px;padding:0 16px';
   const nv = lsGet('bt_sessao_nivel');
-  b.innerHTML = (nv === 'ADMIN' || nv === 'COORDENADOR' ? `<a class="btn" style="padding:6px 10px;font-size:12px;text-decoration:none;color:inherit" href="painel.html" title="Voltar ao painel principal">🏠 Painel</a>` : '') +
+  b.innerHTML = ((nv === 'ADMIN' || nv === 'COORDENADOR') && !ADM ? `<a class="btn" style="padding:6px 10px;font-size:12px;text-decoration:none;color:inherit" href="painel.html" title="Voltar ao painel principal">🏠 Painel</a>` : '') +
     `<button class="btn" style="padding:6px 10px;font-size:12px" onclick="if(confirm('Sair deste aparelho?'))sair()" title="${esc(lsGet('bt_sessao_nome') || '')}">⎋ Sair</button>`;
   const app = document.getElementById('app'); app.parentNode.insertBefore(b, app);
   // confere a sessão sem atrasar a tela: se foi desativada ou a senha foi zerada, volta para o login
