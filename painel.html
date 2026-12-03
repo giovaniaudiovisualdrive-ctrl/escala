@@ -477,7 +477,7 @@ function vQuadro() {
   $('#title').textContent = S.view === 'grade' ? 'Grade do mês' : 'Coordenação (QR Code, alerta e links)';
   $('#subtitle').textContent = S.view === 'grade' ? 'Toque numa célula para escalar ou tirar alguém' : 'As mesmas telas do link de coordenação';
   const loc = s => s ? s.replace(/^https?:\/\/[^/]+\//, location.origin + location.pathname.replace(/painel\.html$/, '')) : '';
-  $('#content').innerHTML = src ? `<iframe src="${esc(loc(src))}" style="width:100%;height:calc(100vh - 120px);border:0;border-radius:12px;background:var(--bg)" title="${esc(S.view)}"></iframe>`
+  $('#content').innerHTML = src ? `<iframe src="${esc(loc(src))}" allow="fullscreen" allowfullscreen style="width:100%;height:calc(100vh - 120px);border:0;border-radius:12px;background:var(--bg)" title="${esc(S.view)}"></iframe>`
     : '<div class="card muted">Entre com o seu login para ver esta parte.</div>';
 }
 /** Menu conforme quem entrou: ADM vê tudo (e o item ADM); coordenador só o que a permissão libera. */

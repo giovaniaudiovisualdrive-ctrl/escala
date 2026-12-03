@@ -48,6 +48,11 @@ h1{margin:0;font-size:20px}.sub{color:var(--muted);font-size:12px;display:flex;a
 .grade-top{position:relative;left:50%;transform:translateX(-50%);width:calc(100vw - 20px);overflow-x:auto;overflow-y:hidden;height:16px;margin-bottom:4px}.grade-top div{height:1px}
 .grade-top::-webkit-scrollbar,.grade-wrap::-webkit-scrollbar{height:14px;width:12px}.grade-top::-webkit-scrollbar-thumb,.grade-wrap::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px;border:3px solid transparent;background-clip:padding-box}
 .gnav{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0 4px}.gnav .btn{padding:6px 10px;font-size:12px}
+#gradeBox.grCheia{position:fixed;inset:0;z-index:60;overflow:auto;padding:6px 8px;background:var(--bg);color:var(--text)}
+#gradeBox.grCheia>.card{display:none}#gradeBox.grCheia .gnav{margin-top:0}
+#gradeBox.grCheia .grade-wrap,#gradeBox.grCheia .grade-top{left:0;transform:none;width:100%}
+#gradeBox.grCheia .grade-wrap{max-height:calc(100dvh - 118px)}
+.grTools{display:flex;gap:4px;align-items:center;flex-wrap:wrap}.grTools .btn{padding:6px 9px;font-size:12px}.grTools select{margin:0;width:auto;padding:6px 8px;font-size:12px}
 .grade thead .fx1,.grade thead .fx2{z-index:4}
 .grade .hoje{box-shadow:inset 2px 0 0 var(--accent),inset -2px 0 0 var(--accent)}
 .grade td.vaga{background:rgba(255,91,95,.16);color:var(--red);font-weight:700;cursor:default}
@@ -2891,6 +2896,66 @@ function grLayoutTimeline(evs) {
   });
   return `<table class="grade">${grCabecalho('Evento', 'Vagas')}<tbody>${h || '<tr><td class="fx1 muted" colspan="2">Nenhum evento.</td></tr>'}</tbody></table>`;
 }
+/* 🔍 tela cheia, zoom e fundo da grade (guardados neste aparelho) */
+const GRV = (() => { try { return Object.assign({ zoom: 1, tema: '' }, JSON.parse(localStorage.getItem('bt_grade_vis') || '{}')); } catch (e) { return { zoom: 1, tema: '' }; } })();
+function grVisSalvar() { try { localStorage.setItem('bt_grade_vis', JSON.stringify(GRV)); } catch (e) { /* ignora */ } }
+function grHex(c, d) { const n = parseInt(c.slice(1), 16), f = x => Math.max(0, Math.min(255, Math.round(x))); const r = n >> 16, g = (n >> 8) & 255, b = n & 255, cl = d < 0 ? 0 : 255, k = Math.abs(d); return '#' + [r, g, b].map(v => f(v + (cl - v) * k).toString(16).padStart(2, '0')).join(''); }
+function grTemaVars(t) {
+  if (t === 'branco') return { '--bg': '#ffffff', '--panel': '#ffffff', '--panel2': '#eef1f5', '--line': '#cfd5de', '--text': '#111418', '--muted': '#4b5563', '--dim': '#8a93a0' };
+  if (t === 'preto') return { '--bg': '#000000', '--panel': '#000000', '--panel2': '#141414', '--line': '#3a3a3a', '--text': '#ffffff', '--muted': '#c4c4c4', '--dim': '#8d8d8d' };
+  if (/^#[0-9a-f]{6}$/i.test(t || '')) {
+    const n = parseInt(t.slice(1), 16), lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255, claro = lum > 0.55, s = claro ? -1 : 1;
+    return { '--bg': t, '--panel': t, '--panel2': grHex(t, s * 0.1), '--line': grHex(t, s * 0.25), '--text': claro ? '#111418' : '#ffffff', '--muted': claro ? '#3d4450' : '#d6d6d6', '--dim': claro ? '#6b7280' : '#a3a3a3' };
+  }
+  return null;
+}
+function grVisAplicar() {
+  const box = document.getElementById('gradeBox'); if (!box) return;
+  const vars = grTemaVars(GRV.tema), nomes = ['--bg', '--panel', '--panel2', '--line', '--text', '--muted', '--dim'];
+  nomes.forEach(k => box.style.removeProperty(k));
+  if (vars) { Object.keys(vars).forEach(k => box.style.setProperty(k, vars[k])); box.style.background = 'var(--bg)'; box.style.color = 'var(--text)'; } else { box.style.background = ''; box.style.color = ''; }
+  box.classList.toggle('grCheia', !!GR.cheia);
+  const tb = box.querySelector('.grade-wrap > table'); if (tb) tb.style.zoom = GRV.zoom;
+  const z = document.getElementById('grZ'); if (z) z.textContent = Math.round(GRV.zoom * 100) + '%';
+  const top = box.querySelector('.grade-top'), nw = box.querySelector('.grade-wrap'); if (top && nw) top.firstElementChild.style.width = nw.scrollWidth + 'px';
+}
+function grZoom(d) {
+  if (d === 'tudo') {
+    const nw = document.querySelector('#gradeBox .grade-wrap'), tb = nw && nw.querySelector('table'); if (!tb) return;
+    tb.style.zoom = 1; const w = tb.scrollWidth; GRV.zoom = Math.max(0.25, Math.min(1, Math.floor((nw.clientWidth - 4) / w * 100) / 100));
+  } else if (d === 1) GRV.zoom = 1;
+  else GRV.zoom = Math.max(0.25, Math.min(2.5, Math.round((GRV.zoom + d) * 100) / 100));
+  grVisSalvar(); grVisAplicar();
+}
+function grTema(v) {
+  if (v === 'cor') { const i = document.getElementById('grCorFundo'); if (i) i.click(); return; }
+  GRV.tema = v; grVisSalvar(); gradeDraw();
+}
+function grCheia(on) {
+  GR.cheia = on == null ? !GR.cheia : on;
+  try {
+    if (GR.cheia && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+    if (!GR.cheia && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+  } catch (e) { /* sem tela cheia do navegador: fica a tela cheia da página */ }
+  gradeDraw();
+}
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && GR.cheia) { GR.cheia = false; gradeDraw(); } });
+document.addEventListener('keydown', ev => {
+  if (!document.getElementById('gradeBox') || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) return;
+  if (ev.key === 'Escape' && GR.cheia) grCheia(false);
+  else if (GR.cheia && (ev.key === '+' || ev.key === '=')) grZoom(0.1);
+  else if (GR.cheia && ev.key === '-') grZoom(-0.1);
+});
+function grTools() {
+  const t = GRV.tema, cor = /^#/.test(t || '') ? t : '#1e3a5f';
+  return `<span class="grTools">
+    <button class="btn ${GR.cheia ? 'pri' : ''}" onclick="grCheia()" title="Tela cheia (Esc para sair)">${GR.cheia ? '✕ Sair da tela cheia' : '⛶ Tela cheia'}</button>
+    <button class="btn" onclick="grZoom(-0.1)" title="Diminuir (−)">➖</button><button class="btn" id="grZ" onclick="grZoom(1)" title="Voltar a 100%">${Math.round(GRV.zoom * 100)}%</button><button class="btn" onclick="grZoom(0.1)" title="Aumentar (+)">➕</button>
+    <button class="btn" onclick="grZoom('tudo')" title="Encolher até caber a largura toda">↔ Ver tudo</button>
+    <select onchange="grTema(this.value)" title="Fundo da grade"><option value="" ${!t ? 'selected' : ''}>Fundo: padrão</option><option value="branco" ${t === 'branco' ? 'selected' : ''}>⬜ Fundo branco</option><option value="preto" ${t === 'preto' ? 'selected' : ''}>⬛ Fundo preto</option><option value="cor" ${/^#/.test(t || '') ? 'selected' : ''}>🎨 Outra cor…</option></select>
+    <input type="color" id="grCorFundo" value="${cor}" style="width:30px;height:30px;padding:0;border:0;background:none;${/^#/.test(t || '') ? '' : 'display:none'}" onchange="grTema(this.value)" title="Cor do fundo">
+  </span>`;
+}
 function gradeDraw() {
   const box = document.getElementById('gradeBox'); if (!box || !GR.d) return;
   const D = GR.d, mesmo = GR._lay === GR.layout + '|' + D.aba, w = mesmo ? box.querySelector('.grade-wrap') : null, sl = w ? w.scrollLeft : null, st = w ? w.scrollTop : null; GR._lay = GR.layout + '|' + D.aba;
@@ -2914,24 +2979,26 @@ function gradeDraw() {
         ${D.editar && GR.layout === 'evento' ? ' · toque numa célula para escalar ou tirar alguém, na OPERAÇÃO para mudar a fase e no status para trocá-lo' : ''}${!D.editar ? ' · só visualização' : ''}</div>
       ${foco ? `<div style="margin-top:8px"><button class="btn" onclick="GR.foco=null;gradeDraw()">← Ver todos os eventos</button> <b>${esc(foco.nome)}</b></div>` : ''}
     </div>
-    <div class="gnav"><button class="btn" onclick="grIrDia(1)">⏮ Dia 1</button><button class="btn" onclick="grIrDia(-7,true)">◀ 7 dias</button>
+    ${GR.cheia ? '<div style="margin-bottom:6px">' + grAbas() + '</div>' : ''}<div class="gnav"><button class="btn" onclick="grIrDia(1)">⏮ Dia 1</button><button class="btn" onclick="grIrDia(-7,true)">◀ 7 dias</button>
       <button class="btn pri" onclick="grIrDia(GR.d.foco||GR.d.hoje||1)">📍 ${D.hoje ? 'Hoje / próximo evento' : 'Primeiro evento'}${D.foco ? ' (dia ' + D.foco + ')' : ''}</button>
       <button class="btn" onclick="grIrDia(7,true)">7 dias ▶</button>
       <select id="grDia" style="margin:0;width:auto;padding:6px 8px;font-size:12px"><option value="">Ir para o dia…</option>${Array.from({ length: D.nDias }, (_, x) => `<option value="${x + 1}">${x + 1} (${GR_SEM[D.sem[x]]})</option>`).join('')}</select>
-      <button class="btn" onclick="grCoresAbrir()" style="margin-left:auto">🎨 Cores</button></div>
+      ${grTools()}<button class="btn" onclick="grCoresAbrir()" style="margin-left:auto">🎨 Cores</button></div>
     <div class="grade-top"><div></div></div>
     <div class="grade-wrap">${GR.layout === 'tecnico' ? grLayoutTecnico(evs) : GR.layout === 'timeline' ? grLayoutTimeline(evs) : grLayoutEvento(evs)}</div>
     <div class="muted" style="font-size:11px;margin:8px 2px;display:flex;gap:12px;flex-wrap:wrap">
       <span><b style="color:var(--red)">＋ / vaga</b> = dia de atividade sem ninguém</span><span><b>—</b> = função inativa no dia</span><span style="color:var(--red)"><b>FALTA</b></span><span><i>NÃO CONTRATADO / INTERNET / OP. POSTO</i> = fora do anticonflito</span><span style="background:rgba(255,91,95,.28);padding:0 4px;border-radius:4px">conflito</span></div>
     <div class="muted" style="font-size:11px;margin:0 2px 8px;display:flex;gap:12px;flex-wrap:wrap">${GR.layout === 'evento' ? '<b>Setores:</b>' + GR_SETORES.map(x => `<span class="gleg"><i style="background:${grCor('setor', GR_SETORES, x[0])}"></i>${x[1]}</span>`).join('') : '<b>Operação:</b>' + ['MONTAGEM', 'ENSAIO/TESTE', 'OPERAÇÃO', 'OP / DESMONTAGEM', 'MONT/OP/DESMONT', 'SEM OPERAÇÃO'].map(f => `<span class="gleg"><i style="background:${grFaseCor(f)}"></i>${f}</span>`).join('') + (GR.layout === 'timeline' ? '<span>· faixa vermelha embaixo = vaga aberta · toque na barra para ver a grade do evento</span>' : '')}</div>`;
   const nw = box.querySelector('.grade-wrap');
+  grVisAplicar();
   if (nw) {
+    nw.onwheel = ev => { if (ev.ctrlKey) { ev.preventDefault(); grZoom(ev.deltaY < 0 ? 0.05 : -0.05); } };
     if (sl != null) { nw.scrollLeft = sl; nw.scrollTop = st; }
     else if (D.foco || D.hoje) grIrDia(D.foco || D.hoje);
     // barra de rolagem também em cima, ligada à de baixo
     const top = box.querySelector('.grade-top'), tb = nw.querySelector('table');
     if (top && tb) {
-      top.firstElementChild.style.width = tb.scrollWidth + 'px'; top.scrollLeft = nw.scrollLeft;
+      top.firstElementChild.style.width = nw.scrollWidth + 'px'; top.scrollLeft = nw.scrollLeft;
       let trava = false;
       top.onscroll = () => { if (trava) { trava = false; return; } trava = true; nw.scrollLeft = top.scrollLeft; };
       nw.onscroll = () => { if (trava) { trava = false; return; } trava = true; top.scrollLeft = nw.scrollLeft; };
@@ -2953,7 +3020,8 @@ function grIrDia(dia, rel) {
   if (rel) { let atual = 1; for (let x = 2; x < ths.length; x++) { if (ths[x].offsetLeft - fixo >= nw.scrollLeft - 2) { atual = x - 1; break; } } dia = atual + dia; }
   dia = Math.max(1, Math.min(GR.d.nDias, dia));
   const th = ths[dia + 1]; if (!th) return;
-  nw.scrollTo({ left: Math.max(0, th.offsetLeft - fixo), behavior: rel ? 'smooth' : 'auto' });
+  const zz = (nw.querySelector('table') || {}).style ? (+nw.querySelector('table').style.zoom || 1) : 1, esc1 = th.getBoundingClientRect().width / (th.offsetWidth || 1) || zz;
+  nw.scrollTo({ left: Math.max(0, (th.offsetLeft - fixo) * esc1), behavior: rel ? 'smooth' : 'auto' });
 }
 /* 🎨 cores do próprio usuário (gravadas no cadastro dele) */
 function grCoresAbrir() {
