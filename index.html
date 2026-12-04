@@ -19,6 +19,10 @@
 <meta property="og:type" content="website">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Minha agenda">
+<script>/* link da coordenação (?o=) e do posto fixo (?p=): instalam como app próprio, com nome próprio, sem a escala */
+(function () { try { var q = new URLSearchParams(location.search), t = q.get('o') ? ['manifest-coordenacao.json', 'Coordenação'] : q.get('p') ? ['manifest-posto.json', 'Posto fixo'] : null; if (!t) return;
+  document.querySelector('link[rel=manifest]').setAttribute('href', t[0]); document.querySelector('meta[name=apple-mobile-web-app-title]').setAttribute('content', t[1]); document.title = t[1]; } catch (e) {} })();
+</script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#0b0b0c;--panel:#151517;--panel2:#1d1d20;--line:#2a2a2f;--text:#f2f2f3;--muted:#9a9aa3;--dim:#66666e;--accent:#c8161d;--brand:#9e0f1c;--ok:#1fbf75;--amber:#f5b83d;--red:#ff5b5f;--tema:#c8161d}
@@ -1539,6 +1543,12 @@ function pfaHtml() {
   const dist = d => d == null ? '' : `<span style="font-size:11px;color:${d > 300 ? 'var(--red)' : 'var(--muted)'}">📍${d} m</span>`;
   return `<div class="card"><h3 style="margin:0 0 6px;font-size:15px">📍 Posto fixo</h3>
       <div class="muted" style="font-size:12px">Cada coordenador de posto fixo tem um link próprio (sem QR Code). Ele registra a <b>entrada</b> e a <b>saída</b> só no local do posto — a localização do celular é conferida pelo endereço e raio cadastrados — e na saída escreve o que foi feito. Também lança os eventos internos do posto e envia <b>relatórios</b> (ocorrência, quebra, aviso, reclamação) e <b>solicitações</b> (limpeza, ferramenta, uniforme, manutenção…).</div>${AD.d && AD.d.opsLink ? `<a class="btn" style="margin-top:8px;text-decoration:none" href="${esc(mesmoSite(AD.d.opsLink))}" target="_blank" rel="noopener">📋 Abrir página da coordenação (postos, eventos e km)</a>` : ''}</div>
+    ${(() => { const L = ((AD.d && AD.d.acessos) || []), ops = L.filter(u => u.nivel === 'OPERACIONAL'); window.AACS = L;
+      return `<div class="card"><h3 style="margin:0 0 4px;font-size:15px">📋 Coordenação de postos e km</h3>
+        <div class="muted" style="font-size:12px">Quem recebe <b>todas</b> as solicitações e relatórios dos postos, os eventos e a quilometragem dos motoristas. Cada um tem um link só dele (vai junto com o convite). Não é o coordenador de cada posto: esse usa o link do posto, aqui embaixo.</div>
+        ${ops.map(u => { const i = L.indexOf(u); return `<div class="prow" style="flex-wrap:wrap;${u.ativo ? '' : 'opacity:.55'}"><div class="g"><b>${esc(u.nome)}${u.ativo ? '' : ' · desativado'}</b><span class="muted" style="font-size:12px">${esc(u.email)}${u.celFmt ? ' · ' + esc(u.celFmt) : ''}</span></div>
+          ${u.opsLink ? `<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" onclick="acsConvite(${i})">📲 Enviar convite com o link</button><button class="btn" onclick="copiar(window.AACS[${i}].opsLink);avisar('Link copiado.')">🔗 Copiar link</button></div>` : ''}</div>`; }).join('') || '<div class="muted" style="font-size:13px;margin-top:6px">Ninguém cadastrado ainda.</div>'}
+        <button class="btn pri" style="margin-top:8px" onclick="AD.tab='acessos';AC.edit=null;AC.convite=null;AC.novo={nivel:'OPERACIONAL',perms:[]};admDraw();window.scrollTo(0,0)">➕ Cadastrar coordenação de postos e km</button></div>`; })()}
     ${(() => {
       const S = D.sols || [], ab = S.filter(x => x.status !== 'RESOLVIDA'), lista = PFA.solF === 'todas' ? S : ab, nv = ab.filter(x => x.status === 'NOVA').length;
       return `<div class="card" style="border:2px solid ${ab.length ? 'var(--amber)' : 'var(--ok)'}">
@@ -1904,6 +1914,7 @@ async function contResponder(i) {
   } catch (e) { if (w) w.close(); alert(e.message || e); }
 }
 function acsConvite(i) {
+  if (window.AACS[i] && window.AACS[i].opsLink) return acsOpsEnviar(i);   // coordenação de postos e km: o convite já leva o link direto da página dela
   const u = window.AACS[i], base = location.origin + location.pathname;
   const txt = 'Olá, ' + (u.nome.split(' ')[0] || '') + '! Seu acesso à *' + VIS.nome + '* está pronto.\n\nEntre em: ' + base + '\nE-mail: ' + u.email + '\n\nNo primeiro acesso toque em *"Primeiro acesso / esqueci a senha"*: você recebe um código no e-mail e cria a sua senha.';
   window.open('https://wa.me/' + (u.cel || '') + '?text=' + encodeURIComponent(txt), '_blank');
@@ -2221,6 +2232,7 @@ function admDraw() {
         <span style="font-size:12px;color:${u.temSenha || u.ultimo ? 'var(--accent)' : 'var(--amber)'}">${u.ultimo ? '✅ último acesso ' + esc(u.ultimo) : u.temSenha ? '✅ senha antiga da escala criada' : '⏳ ainda não entrou'}</span></div>
         <button class="btn" onclick="AC.edit=window.AACS[${i}].email;AC.convite=null;admDraw();window.scrollTo(0,0)">✏️ Editar</button>
         <button class="btn" onclick="acsConvite(${i})">📲 Convite</button>
+        ${u.opsLink ? `<button class="btn" onclick="copiar(window.AACS[${i}].opsLink);avisar('Link da coordenação copiado.')">🔗 Link da coordenação</button>` : ''}
         ${u.temSenha ? `<button class="btn" onclick="acsAcao('adm_acesso_reset',${i})" title="Apaga a senha: no próximo acesso a pessoa cria outra pelo código no e-mail">🔑 Zerar senha</button>` : ''}
         ${u.email !== D.emailPrincipal ? `<button class="btn" onclick="acsAcao('adm_acesso_del',${i})">🗑</button>` : ''}</div>`; };
     body = `<div class="card"><h3 style="margin:0 0 6px;font-size:15px">${E ? '✏️ Editar acesso' : '➕ Novo acesso'}</h3>
@@ -3414,6 +3426,10 @@ async function admCadEditar(i) {
 const SEMPARAM = !location.search || location.search === '?';
 const diaSem = iso => ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'][new Date(iso + 'T12:00:00').getDay()];
 function sessaoSalvar(r) { if (r.perms) lsSet('bt_sessao_perms', JSON.stringify(r.perms)); if (r.destino) lsSet('bt_sessao_links', JSON.stringify(r.destino)); lsSet('bt_sessao_setores', JSON.stringify(r.setores || [])); lsSet('bt_sessao', r.s); lsSet('bt_sessao_nome', r.nome); lsSet('bt_sessao_nivel', r.nivel); lsSet('bt_sessao_ctrl', (r.destino && r.destino.controle) || ''); lsSet('bt_sessao_app', (r.destino && r.destino.app) || ''); }
+function acsOpsEnviar(i) {
+  const u = window.AACS[i], t = `Olá, ${String(u.nome || '').split(' ')[0]}! Seu acesso de *Coordenação de postos e km* está pronto: relatórios e solicitações dos postos fixos, eventos internos, eventos externos e a quilometragem dos motoristas.\n\nSeu link (abre direto, sem a escala):\n${u.opsLink}\n\nNo celular, toque em "Instalar" para ficar como um app separado na tela inicial. O link é só seu: não compartilhe.`;
+  window.open('https://wa.me/' + String(u.cel || '').replace(/\D/g, '') + '?text=' + encodeURIComponent(t), '_blank');
+}
 function sair() { ['bt_sessao', 'bt_sessao_nome', 'bt_sessao_nivel', 'bt_sessao_ctrl', 'bt_sessao_app', 'bt_sessao_perms', 'bt_sessao_links', 'bt_sessao_setores'].forEach(k => lsSet(k, null)); try { Object.keys(localStorage).filter(k => k.indexOf('bt_cache_') === 0).forEach(k => localStorage.removeItem(k)); } catch (e) {} location.href = location.origin + location.pathname; }
 /** Link do painel principal a partir do ADM: com login vai direto; sem login usa o link do Controle (mesmo endereço deste site). */
 function admPainelLink(D) {
@@ -3454,6 +3470,7 @@ async function initLogin() {
   const app = document.getElementById('app'), load = document.getElementById('load');
   const s = lsGet('bt_sessao');
   if (!s && lsGet('bt_posto')) { location.replace('?p=' + encodeURIComponent(lsGet('bt_posto'))); return; }   // app instalado pelo link do posto fixo
+  if (!s && lsGet('bt_ops')) { location.replace('?o=' + encodeURIComponent(lsGet('bt_ops'))); return; }   // app instalado pelo link da coordenação
   if (s && lsGet('bt_sessao_app')) { location.replace(mesmoSite(lsGet('bt_sessao_app'))); return; }   // abre na hora; barraSessao confere a sessão
   if (s) {
     try { const d = await apiGet({ f: 'sessao', s }); if (d.destino && d.destino.app) { lsSet('bt_sessao_ctrl', d.destino.controle || ''); lsSet('bt_sessao_app', d.destino.app); location.replace(mesmoSite(d.destino.app)); return; } }
@@ -3777,7 +3794,7 @@ const OPS = new URLSearchParams(location.search).get('o') || '';
 const OP = { d: null, mes: '', aba: 'postos', solF: 'abertas', dia: '', erro: '' };
 async function opsCarregar() {
   try { OP.d = await apiGet({ f: 'ops', o: OPS, de: OP.mes + '-01' }); OP.erro = ''; }
-  catch (e) { OP.erro = e.message || String(e); }
+  catch (e) { OP.erro = e.message || String(e); if (/inválido|desativado/.test(OP.erro)) lsSet('bt_ops', null); }
   opsDraw();
 }
 function opsMes(delta) {
@@ -3875,10 +3892,12 @@ function opsDraw() {
     <div class="card" style="display:flex;align-items:center;gap:8px;padding:8px 12px"><button class="btn" onclick="opsMes(-1)">◀</button><b style="flex:1;text-align:center">${esc(mesTxt)}</b><button class="btn" onclick="opsMes(1)">▶</button><button class="btn" onclick="opsCarregar()" title="Atualizar">↻</button></div>
     <div class="tabs" style="flex-wrap:wrap">${abas.map(([k, l]) => `<button class="btn ${OP.aba === k ? 'on' : ''}" onclick="OP.aba='${k}';opsDraw()">${l}</button>`).join('')}</div>
     ${OP.erro ? `<div class="card"><div class="msg-err">⚠ ${esc(OP.erro)}</div></div>` : !D ? '<div class="card muted">Carregando…</div>' : OP.aba === 'cal' ? opsCalHtml() : OP.aba === 'km' ? opsKmHtml() : opsPostosHtml()}
-    <div class="foot">Acesso da coordenação: postos fixos, eventos e quilometragem (sem horários da equipe).</div>`;
+    ${instalavel() ? '<button class="btn" style="width:100%;justify-content:center;margin-top:4px" onclick="instalarAgenda()">📲 Instalar no celular (app Coordenação)</button>' : ''}
+    <div class="foot">Acesso da coordenação: postos fixos, eventos e quilometragem (sem horários da equipe). Este link é só seu: não compartilhe.</div>`;
 }
 async function initOps() {
   document.title = 'Coordenação operacional';
+  lsSet('bt_ops', OPS);
   const h = new Date(); OP.mes = h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0');
   opsDraw(); document.getElementById('load').style.display = 'none';
   await opsCarregar();
@@ -3894,10 +3913,11 @@ function instalarAgenda() {
   if (installEvt) { installEvt.prompt(); installEvt = null; return; }
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const el = document.getElementById('pm');
-  el.innerHTML = `<div class="box"><h3>📲 Instalar a agenda</h3>
+  const nomeApp = OPS ? 'Coordenação' : POSTO ? 'Posto fixo' : 'a agenda';
+  el.innerHTML = `<div class="box"><h3>📲 Instalar ${OPS || POSTO ? 'o app ' + nomeApp : 'a agenda'}</h3>
     ${ios ? '<p>No iPhone, abra este link no <b>Safari</b>, toque em <b>Compartilhar</b> (quadrado com seta ⬆) e depois em <b>Adicionar à Tela de Início</b>.</p>'
           : '<p>No Android, no <b>Chrome</b>: toque no menu <b>⋮</b> (canto superior) e depois em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.</p>'}
-    <p class="muted" style="font-size:13px">O ícone <b>bt</b> fica na tela do celular e abre direto na sua agenda, já atualizada.</p>
+    <p class="muted" style="font-size:13px">O ícone <b>bt</b> fica na tela do celular e abre direto ${OPS ? 'na página da coordenação (sem a escala)' : POSTO ? 'no seu posto fixo' : 'na sua agenda'}, já atualizada.</p>
     <div class="acts"><button class="btn pri" onclick="closeP()">Entendi</button></div></div>`;
   el.style.display = 'grid';
 }
