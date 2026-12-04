@@ -386,6 +386,8 @@ function espChave(p) {
   if (p.f === 'ponto' && p.e && Object.keys(p).length === 2) return ['evento:' + p.e];
   if (p.f === 'grade' && p.a) return ['grade-adm:' + (p.mes || ''), p.a];
   if (p.f === 'grade' && k) return ['grade-coord:' + (p.mes || ''), k];
+  // telas do ADM no período padrão (sem filtro): abrem pela cópia rápida e conferem com o servidor logo depois
+  if ((p.f === 'adm' || p.f === 'km' || p.f === 'postoadm') && p.a && Object.keys(p).length === 2) return [p.f + ':', p.a];
   return null;
 }
 async function apiGet(params) {
@@ -1434,7 +1436,8 @@ function kmAbrir(i, tipo) {
 const KMA = { d: null, carregando: false, erro: '', de: '', ate: '', q: '', sit: '', ev: '' };
 async function kmaCarregar() {
   KMA.carregando = true; KMA.erro = '';
-  try { const p = { f: 'km', a: ADM }; if (KMA.de) p.de = KMA.de; if (KMA.ate) p.ate = KMA.ate; KMA.d = await apiGet(p); }
+  try { const p = { f: 'km', a: ADM }; if (KMA.de) p.de = KMA.de; if (KMA.ate) p.ate = KMA.ate; KMA.d = await apiGet(p);
+    espConferir(KMA.d, async () => { KMA.d = await apiGet(p); if (AD.tab === 'km' && admQuieto()) admDraw(); }); }
   catch (e) { KMA.erro = e.message || String(e); KMA.d = null; }
   KMA.carregando = false; if (AD.tab === 'km') admDraw();
 }
@@ -1508,7 +1511,8 @@ function pfaSolHtml(x) {
 }
 async function pfaCarregar() {
   PFA.carregando = true; PFA.erro = '';
-  try { const p = { f: 'postoadm', a: ADM }; if (PFA.de) p.de = PFA.de; if (PFA.ate) p.ate = PFA.ate; PFA.d = await apiGet(p); if (AD.d && PFA.d.pend) AD.d.pfPend = PFA.d.pend; }
+  try { const p = { f: 'postoadm', a: ADM }; if (PFA.de) p.de = PFA.de; if (PFA.ate) p.ate = PFA.ate; PFA.d = await apiGet(p); if (AD.d && PFA.d.pend) AD.d.pfPend = PFA.d.pend;
+    espConferir(PFA.d, async () => { PFA.d = await apiGet(p); if (AD.d && PFA.d.pend) AD.d.pfPend = PFA.d.pend; if (AD.tab === 'posto' && admQuieto()) admDraw(); }); }
   catch (e) { PFA.erro = e.message || String(e); PFA.d = null; }
   PFA.carregando = false; if (AD.tab === 'posto') admDraw();
 }
@@ -1709,7 +1713,15 @@ function copiar(t) {
 function nomeCompleto(n) { return norm(n).split(' ').filter(w => w.length >= 2 && !['DA', 'DE', 'DO', 'DAS', 'DOS', 'E'].includes(w)).length >= 2; }
 function avisar(m) { document.querySelectorAll('.msg-ok.av').forEach(x => x.remove()); const t = document.createElement('div'); t.className = 'msg-ok av'; t.style.cssText = 'position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:40'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2500); }
 const mapa = s => { const m = String(s || '').match(/(-?\d+\.\d+),(-?\d+\.\d+)/); return m ? `<a href="https://www.google.com/maps?q=${m[1]},${m[2]}" target="_blank" style="text-decoration:none" title="${esc(s)}">📍</a>` : ''; };
-async function admCarregar() { AD.d = await apiGet(Object.assign({ f: 'adm', a: ADM }, AD.todos ? { dias: '0' } : {}, AD.antigos ? { antigos: '1' } : {})); }
+/** pode redesenhar o ADM agora sem atrapalhar quem está digitando ou com uma janela aberta */
+function admQuieto() { const a = document.activeElement; return !document.hidden && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) && document.getElementById('pm').style.display !== 'grid'; }
+/** veio da cópia rápida: busca no servidor em seguida e troca na tela quando chegar */
+function espConferir(d, fn) { if (d && d.__espelho) setTimeout(async () => { try { await fn(); } catch (e) { /* fica a cópia */ } }, 2500); }
+async function admCarregar() {
+  const p = Object.assign({ f: 'adm', a: ADM }, AD.todos ? { dias: '0' } : {}, AD.antigos ? { antigos: '1' } : {});
+  AD.d = await apiGet(p);
+  espConferir(AD.d, async () => { const d = await apiGet(p); AD.d = d; if (admQuieto() && !admSubtela()) admDraw(); });
+}
 async function admLancInicio(limpar) {
   const el = document.getElementById('lancIni'), v = limpar ? '' : (el ? el.value : '');
   if (!limpar && !v) { avisar('⚠ Escolha a data de início.'); return; }
@@ -2723,7 +2735,9 @@ async function initAdm() {
   }
   catch (e) { if (!AD.d) document.getElementById('app').innerHTML = `<div class="empty">⚠ ${esc(e.message || e)}</div>`; }
   document.getElementById('load').style.display = 'none';
-  setInterval(() => { if (!document.hidden) admChatCarregar(); }, AD.tab === 'chat' ? 10000 : 20000);
+  // atendimento: a cada 10 s com a aba aberta; fora dela, a cada 60 s (só para o número de novas mensagens)
+  let chatUlt = 0;
+  setInterval(() => { if (document.hidden) return; const int = AD.tab === 'chat' ? 10000 : 60000; if (Date.now() - chatUlt < int - 500) return; chatUlt = Date.now(); admChatCarregar(); }, 10000);
 }
 
 /* ----- cadastro do técnico (?r=): link que a administração manda pelo WhatsApp ----- */
@@ -3676,7 +3690,7 @@ async function initCoord() {
   document.getElementById('load').style.display = 'none';
   // mantém a lista e o passe do próprio horário em dia (sem atrapalhar o QR ou um formulário aberto)
   const quieto = () => !document.hidden && !QRT && document.getElementById('pm').style.display !== 'grid';
-  setInterval(() => { if (quieto()) window.COORD_RELOAD(); }, 20000);
+  setInterval(() => { if (quieto()) window.COORD_RELOAD(); }, 45000);
   document.addEventListener('visibilitychange', () => { if (quieto()) window.COORD_RELOAD(); });
 }
 

@@ -440,7 +440,7 @@ async function liveTick() {
   } catch (e) { S.liveErr = true; }
   paintLive();
 }
-setInterval(liveTick, 15000);
+setInterval(liveTick, 30000);   // confere se a planilha mudou (a cada 30 s; ao voltar para a tela confere na hora)
 document.addEventListener('visibilitychange', () => { if (!document.hidden) liveTick(); });
 const realEvents = () => S.data.events.filter(e => !e.isTemplate);
 const divergent = () => realEvents().filter(e => e.computedStatus && norm(e.status) !== norm(e.computedStatus));
@@ -1048,7 +1048,9 @@ function vChat() {
   }
 }
 function abrirConversa(c) { S.chat.conv = c; S.chat.txt = ''; S.chat.data = null; vChat(); }
-setInterval(() => { if (!document.hidden && S.data) loadChat(true); }, 20000);
+// atendimento: a cada 20 s com a conversa aberta; fora dela, a cada 60 s (só o número de novas)
+let chatUlt = 0;
+setInterval(() => { if (document.hidden || !S.data) return; const int = S.view === 'chat' ? 20000 : 60000; if (Date.now() - chatUlt < int - 500) return; chatUlt = Date.now(); loadChat(true); }, 20000);
 setTimeout(() => loadChat(true), 3000);
 
 /* ---------------- Pendências ---------------- */
