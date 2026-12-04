@@ -135,6 +135,8 @@ h1{margin:0;font-size:20px}.sub{color:var(--muted);font-size:12px;display:flex;a
 .pm input,.pm select,.pm textarea{width:100%;margin-top:6px;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:11px;color:var(--text);font:inherit;font-size:16px}
 .card .pm{place-items:normal}
 .pm .acts{display:flex;gap:8px;margin-top:16px}.pm .acts .btn{flex:1;justify-content:center}
+.frm label{display:block;font-size:12px;font-weight:700;color:var(--muted);margin-top:10px;text-transform:uppercase;letter-spacing:.4px}
+.frm input,.frm select,.frm textarea{width:100%;box-sizing:border-box;margin-top:6px;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:11px;color:var(--text);font:inherit;font-size:16px}
 .calc{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
 .calc div{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center;font-size:11px;color:var(--muted)}
 .calc b{display:block;font-size:20px;color:var(--text)}
@@ -550,7 +552,7 @@ function msgGeo(code) {
  * Localização com várias tentativas: o iPhone costuma demorar ou mandar a primeira leitura imprecisa.
  * Nunca trava: em no máximo `tempo` ms devolve { loc:{lat,lng,acc} } ou { erro, code }.
  */
-function pegarLocal(tempo) {
+function pegarLocal(tempo, fresco) {
   tempo = tempo || 15000;
   return new Promise(res => {
     if (!navigator.geolocation) return res({ erro: 'Este navegador não oferece localização.', code: 2 });
@@ -567,7 +569,7 @@ function pegarLocal(tempo) {
       if (e && e.code === 1) return acabar({ erro: msgGeo(1), code: 1 });
       if (e && e.code === 2 && !t3) t3 = setTimeout(() => acabar(melhor ? { loc: melhor } : { erro: msgGeo(2), code: 2 }), 3000);
     };
-    try { navigator.geolocation.getCurrentPosition(ok, err, { enableHighAccuracy: true, timeout: tempo, maximumAge: 20000 }); } catch (e) {}
+    try { navigator.geolocation.getCurrentPosition(ok, err, { enableHighAccuracy: true, timeout: tempo, maximumAge: fresco ? 0 : 20000 }); } catch (e) {}
     try { wid = navigator.geolocation.watchPosition(ok, err, { enableHighAccuracy: true, timeout: tempo, maximumAge: 0 }); } catch (e) {}
     const t1 = setTimeout(() => acabar(melhor ? { loc: melhor } : { erro: msgGeo(3), code: 3 }), tempo);
   });
@@ -1452,6 +1454,77 @@ function kmaCsv() {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + L.join('\r\n')], { type: 'text/csv' })); a.download = 'deslocamentos-km.csv';
   document.body.appendChild(a); a.click(); a.remove();
 }
+/* ==================== 📍 POSTO FIXO (ADM) ==================== */
+const PFA = { d: null, carregando: false, erro: '', de: '', ate: '', ed: null, q: '' };
+async function pfaCarregar() {
+  PFA.carregando = true; PFA.erro = '';
+  try { const p = { f: 'postoadm', a: ADM }; if (PFA.de) p.de = PFA.de; if (PFA.ate) p.ate = PFA.ate; PFA.d = await apiGet(p); }
+  catch (e) { PFA.erro = e.message || String(e); PFA.d = null; }
+  PFA.carregando = false; if (AD.tab === 'posto') admDraw();
+}
+async function pfaPost(body) {
+  try { const r = await admPost(body); avisar(r.msg || 'Feito.'); PFA.ed = null; PFA.d = null; admDraw(); return r; }
+  catch (e) { avisar('⚠ ' + (e.message || e)); }
+}
+function pfaSalvar() {
+  const v = id => (document.getElementById(id) || {}).value || '';
+  const b = { acao: 'adm_pf_salvar', posto: v('pfaP'), coord: v('pfaC'), whats: v('pfaW'), endereco: v('pfaE'), raio: v('pfaR') || 300, ativo: document.getElementById('pfaAt') ? document.getElementById('pfaAt').checked : true };
+  if (PFA.ed && PFA.ed.id) b.id = PFA.ed.id;
+  pfaPost(b);
+}
+function pfaEnviar(i) {
+  const c = PFA.d.cad[i], t = `Olá, ${c.coord}! Este é o seu link de coordenação do posto fixo *${c.posto}*. Por ele você registra a entrada e a saída (somente no local do posto, com a localização do celular) e lança os eventos internos. Salve na tela inicial do celular.\n${c.link}`;
+  const tel = String(c.whats || '').replace(/\D/g, '');
+  window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(t), '_blank');
+}
+function pfaCsv() {
+  const L = [['Data', 'Posto', 'Coordenador', 'Entrada', 'Saída', 'Horas', 'Dist. entrada (m)', 'Dist. saída (m)', 'Obs. entrada', 'O que foi feito']].concat(PFA.d.regs.map(r => [r.diaBr, r.posto, r.coord, r.ent, r.sai, r.horas == null ? '' : String(r.horas).replace('.', ','), r.distE == null ? '' : r.distE, r.distS == null ? '' : r.distS, r.obsE, r.obs]));
+  const csv = '﻿' + L.map(l => l.map(x => '"' + String(x == null ? '' : x).replace(/"/g, '""') + '"').join(';')).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'posto-fixo-' + PFA.d.de + '-a-' + PFA.d.ate + '.csv'; a.click();
+}
+function pfaHtml() {
+  if (!PFA.d && !PFA.carregando && !PFA.erro) setTimeout(pfaCarregar, 0);
+  if (PFA.erro) return `<div class="card"><div class="msg-err">⚠ ${esc(PFA.erro)}</div><button class="btn" style="margin-top:10px" onclick="PFA.erro='';admDraw()">Tentar de novo</button></div>`;
+  if (!PFA.d) return '<div class="card muted">Carregando…</div>';
+  const D = PFA.d, e = PFA.ed, q = norm(PFA.q || '');
+  const regs = D.regs.filter(r => !q || norm(r.posto + ' ' + r.coord + ' ' + r.obs).includes(q));
+  const tot = {}; regs.forEach(r => { const t = tot[r.coord + '|' + r.posto] = tot[r.coord + '|' + r.posto] || { c: r.coord, p: r.posto, d: 0, h: 0, ab: 0 }; t.d++; t.h += r.horas || 0; if (r.aberto) t.ab++; });
+  const hh = h => (Math.round(h * 100) / 100).toString().replace('.', ',') + ' h';
+  const dist = d => d == null ? '' : `<span style="font-size:11px;color:${d > 300 ? 'var(--red)' : 'var(--muted)'}">📍${d} m</span>`;
+  return `<div class="card"><h3 style="margin:0 0 6px;font-size:15px">📍 Posto fixo</h3>
+      <div class="muted" style="font-size:12px">Cada coordenador de posto fixo tem um link próprio (sem QR Code). Ele registra a <b>entrada</b> e a <b>saída</b> só no local do posto — a localização do celular é conferida pelo endereço e raio cadastrados — e na saída escreve o que foi feito. Também lança os eventos internos do posto.</div></div>
+    <div class="card"><h3 style="margin:0 0 8px;font-size:15px">${e ? (e.id ? '✏ Editar posto' : '➕ Novo posto') : 'Postos e coordenadores'}</h3>
+      ${e ? `<div class="frm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">
+          <label>Posto (nome)<input id="pfaP" value="${esc(e.posto || '')}" placeholder="Ex.: Hospital Central"></label>
+          <label>Coordenador do posto<input id="pfaC" value="${esc(e.coord || '')}"></label>
+          <label>WhatsApp<input id="pfaW" inputmode="tel" value="${esc(e.whats || '')}" placeholder="11 99999-0000"></label>
+          <label>Raio permitido (m)<input id="pfaR" type="number" min="50" max="3000" value="${esc(e.raio || D.raioPadrao)}"></label>
+          <label style="grid-column:1/-1">Endereço do posto (a entrada e a saída só valem perto dele)<input id="pfaE" value="${esc(e.end || '')}" placeholder="Rua, número, bairro, cidade"></label>
+          ${e.id ? `<label style="display:flex;gap:6px;align-items:center;text-transform:none;font-size:13px"><input id="pfaAt" type="checkbox" style="width:auto;margin:0" ${e.ativo !== false ? 'checked' : ''}> Link ativo</label>` : ''}
+        </div>
+        <div style="display:flex;gap:8px;margin-top:10px"><button class="btn pri" onclick="pfaSalvar()">Salvar</button><button class="btn" onclick="PFA.ed=null;admDraw()">Cancelar</button></div>`
+      : `<button class="btn pri" onclick="PFA.ed={};admDraw()">➕ Cadastrar posto / coordenador</button>
+        ${D.cad.length ? D.cad.map((c, i) => `<div class="prow" style="${c.ativo ? '' : 'opacity:.5'}"><div class="g"><b>${esc(c.posto)}</b><div class="muted" style="font-size:12px">${esc(c.coord)}${c.whats ? ' · ' + esc(c.whats) : ''} · raio ${c.raio} m${c.temLocal ? '' : ' · <b style="color:var(--red)">sem endereço no mapa</b>'}${c.ativo ? '' : ' · desativado'}</div><div class="muted" style="font-size:11px">📍 ${esc(c.end)}</div></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" onclick="navigator.clipboard&&navigator.clipboard.writeText(PFA.d.cad[${i}].link);avisar('Link copiado.')">🔗 Copiar link</button>${c.ativo ? `<button class="btn" onclick="pfaEnviar(${i})">📲 Enviar</button>` : ''}<button class="btn" onclick="PFA.ed=Object.assign({},PFA.d.cad[${i}]);admDraw()">✏</button></div></div>`).join('') : '<div class="muted" style="margin-top:10px">Nenhum posto cadastrado ainda.</div>'}`}
+    </div>
+    <div class="card frm"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">
+        <label style="flex:1;min-width:130px">De<input type="date" id="pfaDe" value="${esc(D.de)}"></label>
+        <label style="flex:1;min-width:130px">Até<input type="date" id="pfaAte" value="${esc(D.ate)}"></label>
+        <button class="btn" onclick="PFA.de=document.getElementById('pfaDe').value;PFA.ate=document.getElementById('pfaAte').value;PFA.d=null;admDraw()">Ver período</button>
+        <input placeholder="🔎 Buscar posto, coordenador ou observação" style="flex:2;min-width:180px;margin:0" value="${esc(PFA.q)}" oninput="PFA.q=this.value;clearTimeout(window._pfq);window._pfq=setTimeout(()=>{admDraw();const x=document.querySelector('[oninput^=\'PFA.q\']');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},350)">
+        ${regs.length ? '<button class="btn" onclick="pfaCsv()">⬇ Planilha (CSV)</button>' : ''}</div>
+      ${Object.keys(tot).length ? `<h3 style="margin:14px 0 6px;font-size:14px">Resumo do período</h3>${Object.values(tot).map(t => `<div class="prow"><div class="g"><b>${esc(t.c)}</b><span class="muted" style="font-size:12px">${esc(t.p)}</span></div><div style="text-align:right"><b>${t.d} dia(s) · ${hh(t.h)}</b>${t.ab ? '<div style="font-size:11px;color:var(--amber)">' + t.ab + ' sem saída</div>' : ''}</div></div>`).join('')}` : ''}
+      <h3 style="margin:14px 0 6px;font-size:14px">Registros (${regs.length})</h3>
+      ${regs.length ? regs.map(r => `<div class="prow" style="align-items:flex-start"><div class="g"><b>${esc(r.diaBr)} · ${esc(r.coord)}</b><div class="muted" style="font-size:12px">${esc(r.posto)}</div>
+          <div style="font-size:13px">🟢 ${esc(r.ent || '—')} ${dist(r.distE)} → ${r.sai ? '🔴 ' + esc(r.sai) + ' ' + dist(r.distS) + ' · <b>' + hh(r.horas || 0) + '</b>' : '<b style="color:var(--amber)">sem saída ainda</b>'}</div>
+          ${r.obs ? `<div style="font-size:13px;white-space:pre-wrap">📝 ${esc(r.obs)}</div>` : ''}${r.obsE ? `<div class="muted" style="font-size:12px">Entrada: ${esc(r.obsE)}</div>` : ''}</div>
+          <button class="btn" style="padding:4px 8px;font-size:12px" onclick="if(confirm('Apagar este registro? Não dá para desfazer.'))pfaPost({acao:'adm_pf_reg_excluir',id:'${esc(r.id)}'})">🗑</button></div>`).join('') : '<div class="muted">Nenhum registro no período.</div>'}
+    </div>
+    <div class="card"><h3 style="margin:0 0 6px;font-size:15px">🗓 Eventos internos (a partir de ${esc(D.de.split('-').reverse().join('/'))})</h3>
+      ${D.eventos.length ? D.eventos.map(v => `<div class="prow" style="align-items:flex-start"><div class="g"><b>${esc(v.diaBr)} · ${esc(v.evento)}</b><span class="muted" style="font-size:12px">${esc(v.posto)} · ${esc(v.coord)}${v.local ? ' · 📍 ' + esc(v.local) : ''}</span>${v.obs ? `<span style="font-size:13px;white-space:pre-wrap">${esc(v.obs)}</span>` : ''}</div>
+          <button class="btn" style="padding:4px 8px;font-size:12px" onclick="if(confirm('Apagar este evento interno?'))pfaPost({acao:'adm_pf_ev_excluir',id:'${esc(v.id)}'})">🗑</button></div>`).join('') : '<div class="muted">Nenhum evento interno lançado.</div>'}
+    </div>`;
+}
 function kmaHtml() {
   if (!KMA.d && !KMA.carregando && !KMA.erro) setTimeout(kmaCarregar, 0);
   if (KMA.erro) return `<div class="card"><div class="msg-err">⚠ ${esc(KMA.erro)}</div><button class="btn" style="margin-top:10px" onclick="KMA.erro='';admDraw()">Tentar de novo</button></div>`;
@@ -1541,7 +1614,7 @@ function exclusoesHtml() {
         ${x.restaurado ? '' : `<button class="btn" onclick="exRestaurar('${esc(x.id)}')">↩ Restaurar</button>`}<button class="btn" title="Apagar de vez" onclick="exApagar('${esc(x.id)}')">✕</button></div>`)
         .filter((h, i, a) => a.indexOf(h) === i).join('') : '<div class="muted">A Lixeira está vazia.</div>'}</div>`;
 }
-const AD = { tab: ['reg', 'links', 'chat', 'grade', 'escala', 'coordg', 'acessos', 'cont', 'km', 'conv', 'fech', 'exc', 'hist', 'regra'].includes(new URLSearchParams(location.search).get('tab')) ? new URLSearchParams(location.search).get('tab') : 'reg', ev: '', q: '', d: null };
+const AD = { tab: ['reg', 'links', 'chat', 'grade', 'escala', 'coordg', 'acessos', 'cont', 'km', 'posto', 'conv', 'fech', 'exc', 'hist', 'regra'].includes(new URLSearchParams(location.search).get('tab')) ? new URLSearchParams(location.search).get('tab') : 'reg', ev: '', q: '', d: null };
 /* WhatsApp no computador: o app do Windows troca emojis por "?" quando a mensagem vem por link (wa.me).
    No computador abrimos pelo WhatsApp Web, que recebe o texto certinho; no celular continua no app. */
 const WA_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
@@ -1989,7 +2062,7 @@ function admDraw() {
   const D = AD.d, app = document.getElementById('app');
   const nChat = AD.chat ? AD.chat.naoLidas : 0;
   const nCont = (D.contestacoes || []).filter(c => c.status === 'ABERTA' || c.status === 'EM ANÁLISE').length;
-  const tabs = [['reg', 'Registros'], ['links', 'Links de check-in'], ['chat', '💬 Atendimento' + (nChat ? ` (${nChat})` : '')], ['grade', '🗓 Grade do mês'], ['escala', 'Escala'], ['coordg', '🧾 Cadastro'], ['acessos', '🔐 Acessos'], ['cont', '💰 Contestações' + (nCont ? ` (${nCont})` : '')], ['km', '🚗 Km' + (KMA.d && KMA.d.pend ? ` (${KMA.d.pend})` : '')], ['conv', '📣 Convocação'], ['fech', '🧾 Fechamento'], ['exc', '🗑 Exclusões'], ['hist', '🕘 Histórico'], ['regra', '⚙ Configurações']];
+  const tabs = [['reg', 'Registros'], ['links', 'Links de check-in'], ['chat', '💬 Atendimento' + (nChat ? ` (${nChat})` : '')], ['grade', '🗓 Grade do mês'], ['escala', 'Escala'], ['coordg', '🧾 Cadastro'], ['acessos', '🔐 Acessos'], ['cont', '💰 Contestações' + (nCont ? ` (${nCont})` : '')], ['km', '🚗 Km' + (KMA.d && KMA.d.pend ? ` (${KMA.d.pend})` : '')], ['posto', '📍 Posto fixo'], ['conv', '📣 Convocação'], ['fech', '🧾 Fechamento'], ['exc', '🗑 Exclusões'], ['hist', '🕘 Histórico'], ['regra', '⚙ Configurações']];
   let body = '';
   if (AD.tab === 'chat') {
     const C = AD.chat || { conversas: [], msgs: [], ativo: true };
@@ -2154,6 +2227,8 @@ function admDraw() {
       <div id="cgMsg"></div><button class="btn pri" style="margin-top:12px" id="cgGo">➕ Cadastrar coordenador</button></div>`;
   } else if (AD.tab === 'exc') {
     body = exclusoesHtml();
+  } else if (AD.tab === 'posto') {
+    body = pfaHtml();
   } else if (AD.tab === 'km') {
     body = kmaHtml();
   } else if (AD.tab === 'hist') {
@@ -3310,6 +3385,7 @@ async function initLogin() {
   document.title = 'Entrar · ' + VIS.nome;
   const app = document.getElementById('app'), load = document.getElementById('load');
   const s = lsGet('bt_sessao');
+  if (!s && lsGet('bt_posto')) { location.replace('?p=' + encodeURIComponent(lsGet('bt_posto'))); return; }   // app instalado pelo link do posto fixo
   if (s && lsGet('bt_sessao_app')) { location.replace(mesmoSite(lsGet('bt_sessao_app'))); return; }   // abre na hora; barraSessao confere a sessão
   if (s) {
     try { const d = await apiGet({ f: 'sessao', s }); if (d.destino && d.destino.app) { lsSet('bt_sessao_ctrl', d.destino.controle || ''); lsSet('bt_sessao_app', d.destino.app); location.replace(mesmoSite(d.destino.app)); return; } }
@@ -3517,6 +3593,78 @@ async function initCoord() {
   document.addEventListener('visibilitychange', () => { if (quieto()) window.COORD_RELOAD(); });
 }
 
+/* ==================== 📍 POSTO FIXO: link do coordenador do posto (?p=) ==================== */
+const POSTO = new URLSearchParams(location.search).get('p') || '';
+async function initPosto() {
+  document.title = 'Posto fixo';
+  lsSet('bt_posto', POSTO);
+  const app = document.getElementById('app');
+  let D = null, msg = '', ocupado = false;
+  const carregar = async () => { D = await apiGet({ f: 'posto', p: POSTO }); };
+  const hoje = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const draw = () => {
+    const ab = D.aberto, prox = D.eventos.filter(e => e.dia >= D.hoje), pass = D.eventos.filter(e => e.dia < D.hoje).reverse();
+    const obsAtual = (document.getElementById('pfObs') || {}).value || '';
+    app.innerHTML = `<header>${logoHtml()}<div><h1>${esc(D.posto)}</h1><div class="sub">Posto fixo · ${esc(D.coord)}</div></div></header>
+      ${faixaTema()}
+      <div class="card" style="border:2px solid var(--amber);background:rgba(245,184,61,.08)">
+        <h3 style="margin:0 0 6px;font-size:15px;color:var(--amber)">⚠ Atenção</h3>
+        <div style="font-size:14px;line-height:1.5">📍 <b>Entrada</b>: registre <b>somente quando estiver no local</b> do posto.<br>📍 <b>Saída</b>: registre <b>somente quando estiver no local</b>, antes de ir embora.<br>
+        📡 A localização do celular é conferida: precisa estar a até <b>${D.raio} m</b> do posto${D.endereco ? ' (' + esc(D.endereco) + ')' : ''}.<br>📝 Na saída, escreva <b>o que foi feito</b>: evento interno, local e observações. Isso vai para o relatório da administração.</div>
+        ${D.temLocal ? '' : '<div class="msg-err" style="margin-top:8px">Este posto ainda não tem endereço no mapa. Avise a administração.</div>'}
+      </div>
+      <div class="card frm">
+        ${ab ? `<div style="font-size:15px;margin-bottom:8px">🟢 Entrada registrada <b>${esc(ab.dia)} às ${esc(ab.ent)}</b>. Falta a saída.</div>
+          <label>O que foi feito hoje (obrigatório)<textarea id="pfObs" rows="4" maxlength="1500" placeholder="Ex.: Evento interno no Auditório 2 — palestra da diretoria; montei som e projeção; tudo ok.">${esc(obsAtual)}</textarea></label>
+          <button class="btn big" id="pfBtn" style="width:100%;justify-content:center;margin-top:10px;background:var(--red);color:#fff;border:0" onclick="pfRegistrar('posto_saida')" ${ocupado ? 'disabled' : ''}>🔴 Registrar SAÍDA (no local)</button>`
+        : `<label>Observação da entrada (opcional)<input id="pfObs" maxlength="500" value="${esc(obsAtual)}" placeholder="Ex.: Cheguei para o evento interno das 9h"></label>
+          <button class="btn big pri" id="pfBtn" style="width:100%;justify-content:center;margin-top:10px;background:var(--ok);border:0" onclick="pfRegistrar('posto_entrada')" ${ocupado ? 'disabled' : ''}>🟢 Registrar ENTRADA (no local)</button>`}
+        <div id="pfMsg" style="margin-top:8px">${msg}</div>
+      </div>
+      <div class="card frm"><h3 style="margin:0 0 8px;font-size:15px">🗓 Eventos internos do posto</h3>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">
+          <label>Data<input type="date" id="pfeD" value="${hoje()}"></label>
+          <label>Evento interno<input id="pfeE" maxlength="200" placeholder="Ex.: Palestra da diretoria"></label>
+          <label>Local<input id="pfeL" maxlength="200" placeholder="Ex.: Auditório 2"></label>
+          <label style="grid-column:1/-1">Observações<textarea id="pfeO" rows="2" maxlength="1500" placeholder="Equipamentos, horários, quem pediu…"></textarea></label></div>
+        <button class="btn pri" style="margin-top:8px" onclick="pfEvento()">➕ Adicionar evento interno</button>
+        ${prox.length ? '<div class="muted" style="font-size:11px;margin-top:14px;text-transform:uppercase;letter-spacing:.5px;font-weight:700">Próximos</div>' + prox.map(e => pfEvHtml(e, true)).join('') : '<div class="muted" style="margin-top:10px;font-size:13px">Nenhum evento interno marcado.</div>'}
+        ${pass.length ? '<div class="muted" style="font-size:11px;margin-top:14px;text-transform:uppercase;letter-spacing:.5px;font-weight:700">Já passaram (últimos 30 dias)</div>' + pass.map(e => pfEvHtml(e, false)).join('') : ''}
+      </div>
+      <div class="card"><h3 style="margin:0 0 6px;font-size:15px">🕘 Meus registros (últimos 40 dias)</h3>
+        ${D.regs.length ? D.regs.map(r => `<div class="prow" style="align-items:flex-start"><div class="g"><b>${esc(r.diaBr)}</b><div style="font-size:13px">🟢 ${esc(r.ent)} → ${r.sai ? '🔴 ' + esc(r.sai) + ' · ' + String(r.horas || 0).replace('.', ',') + ' h' : '<b style="color:var(--amber)">sem saída</b>'}</div>${r.obs ? `<div class="muted" style="font-size:12px;white-space:pre-wrap">📝 ${esc(r.obs)}</div>` : ''}</div></div>`).join('') : '<div class="muted" style="font-size:13px">Nenhum registro ainda.</div>'}
+      </div>
+      ${instalavel() ? '<button class="btn" style="width:100%;justify-content:center" onclick="instalarAgenda()">📲 Salvar na tela inicial</button>' : ''}
+      <div class="foot">Este link é só seu: não compartilhe. Ele para de funcionar quando a administração desativar o posto.</div>`;
+  };
+  window.pfEvHtml = (e, del) => `<div class="prow" style="align-items:flex-start"><div class="g"><b>${esc(e.diaBr)} · ${esc(e.evento)}</b>${e.local ? `<span class="muted" style="font-size:12px">📍 ${esc(e.local)}</span>` : ''}${e.obs ? `<span style="font-size:13px;white-space:pre-wrap">${esc(e.obs)}</span>` : ''}</div>${del ? `<button class="btn" style="padding:4px 8px;font-size:12px" onclick="pfEvDel('${esc(e.id)}')">🗑</button>` : ''}</div>`;
+  const recarregar = async () => { try { await carregar(); } catch (e) { /* mantém */ } if (D) draw(); };
+  window.pfRegistrar = async acao => {
+    if (ocupado) return;
+    const obs = (document.getElementById('pfObs') || {}).value || '';
+    if (acao === 'posto_saida' && obs.trim().length < 5) { msg = '<div class="msg-err">📝 Escreva o que foi feito hoje para registrar a saída.</div>'; draw(); return; }
+    ocupado = true; msg = '<div class="muted">📡 Pegando sua localização… fique no local.</div>'; draw();
+    const g = await pegarLocal(15000, true);
+    if (g.erro) { ocupado = false; msg = `<div class="msg-err">📍 ${esc(g.erro)}</div>`; draw(); return; }
+    try {
+      const r = await apiPost({ acao, p: POSTO, loc: g.loc, obs });
+      msg = `<div class="msg-ok">${esc(r.msg || 'Registrado.')}</div>`; ocupado = false;
+      const el = document.getElementById('pfObs'); if (el) el.value = '';
+      await carregar(); draw();
+    } catch (e) { ocupado = false; msg = `<div class="msg-err">${esc(e.message || e)}</div>`; draw(); }
+  };
+  window.pfEvento = async () => {
+    const v = id => (document.getElementById(id) || {}).value || '';
+    try { const r = await apiPost({ acao: 'posto_evento', p: POSTO, dia: v('pfeD'), evento: v('pfeE'), local: v('pfeL'), obs: v('pfeO') }); avisar(r.msg); await recarregar(); }
+    catch (e) { avisar('⚠ ' + (e.message || e)); }
+  };
+  window.pfEvDel = async id => { if (!confirm('Apagar este evento interno?')) return; try { const r = await apiPost({ acao: 'posto_evento_del', p: POSTO, id }); avisar(r.msg); await recarregar(); } catch (e) { avisar('⚠ ' + (e.message || e)); } };
+  try { await carregar(); draw(); }
+  catch (err) { app.innerHTML = `<div class="empty">⚠ ${esc(err.message || err)}</div>`; if (/inválido|desativado/.test(err.message || '')) lsSet('bt_posto', null); }
+  document.getElementById('load').style.display = 'none';
+  setInterval(() => { const a = document.activeElement; if (!document.hidden && !ocupado && !(a && /INPUT|TEXTAREA/.test(a.tagName))) recarregar(); }, 60000);
+}
+
 /* ==================== INSTALAR NA TELA INICIAL ==================== */
 let installEvt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (S.ag) render(false); });
@@ -3652,6 +3800,9 @@ if (CADR) {
 } else if (COORDG) {
   aplicarTema();
   initCoordG(); barraSessao();
+} else if (POSTO) {
+  aplicarTema();
+  initPosto();
 } else if (EV) {
   aplicarTema();
   initEvento();

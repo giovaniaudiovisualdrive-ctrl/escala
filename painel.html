@@ -456,7 +456,7 @@ function go(view) {
   if (view === 'person' && S.person.name && (!S.person.ag || S.person.stale)) loadPerson(S.person.name);
 }
 function render() {
-  if (S.view === 'grade' || S.view === 'coord') return vQuadro();
+  if (S.view === 'grade' || S.view === 'coord' || S.view === 'posto') return vQuadro();
   if (!S.data) return;
   $('#title').textContent = TITLES[S.view];
   $('#subtitle').textContent = `${MESES[S.data.month]} ${S.data.year} · ${realEvents().length} eventos · aba "${S.sheet}"`;
@@ -472,10 +472,10 @@ function papel() {
 /** Grade do mês e tela da coordenação: as mesmas telas do app, dentro do painel. */
 function vQuadro() {
   const P = papel(), L = P.links;
-  const src = S.view === 'grade' ? (P.adm ? (L.adm ? L.adm + '&tab=grade&embed=2' : '') : (L.coord ? L.coord + '&tab=gr&embed=2' : ''))
+  const src = S.view === 'posto' ? (L.adm ? L.adm + '&tab=posto&embed=2' : '') : S.view === 'grade' ? (P.adm ? (L.adm ? L.adm + '&tab=grade&embed=2' : '') : (L.coord ? L.coord + '&tab=gr&embed=2' : ''))
     : (L.coord ? L.coord + '&embed=1' : '');
-  $('#title').textContent = S.view === 'grade' ? 'Grade do mês' : 'Coordenação (QR Code, alerta e links)';
-  $('#subtitle').textContent = S.view === 'grade' ? 'Toque numa célula para escalar ou tirar alguém' : 'As mesmas telas do link de coordenação';
+  $('#title').textContent = S.view === 'posto' ? 'Posto fixo' : S.view === 'grade' ? 'Grade do mês' : 'Coordenação (QR Code, alerta e links)';
+  $('#subtitle').textContent = S.view === 'posto' ? 'Coordenadores de posto: entrada e saída no local, relatório e eventos internos' : S.view === 'grade' ? 'Toque numa célula para escalar ou tirar alguém' : 'As mesmas telas do link de coordenação';
   const loc = s => s ? s.replace(/^https?:\/\/[^/]+\//, location.origin + location.pathname.replace(/painel\.html$/, '')) : '';
   $('#content').innerHTML = src ? `<iframe src="${esc(loc(src))}" allow="fullscreen" allowfullscreen style="width:100%;height:calc(100vh - 120px);border:0;border-radius:12px;background:var(--bg)" title="${esc(S.view)}"></iframe>`
     : '<div class="card muted">Entre com o seu login para ver esta parte.</div>';
@@ -485,7 +485,7 @@ function menuPorPapel() {
   const P = papel(), side = document.querySelector('.side'), foot = $('#footInfo');
   const novo = (view, ic, txt) => { if (document.querySelector(`.nav[data-view="${view}"]`)) return; const b = document.createElement('button'); b.className = 'nav'; b.dataset.view = view; b.innerHTML = `<span style="width:18px;text-align:center">${ic}</span>${txt}`; b.onclick = () => go(view); side.insertBefore(b, foot); };
   if (P.adm) {
-    if (P.links.adm) { novo('grade', '🗓', 'Grade do mês'); novo('adm', '⚙', 'ADM'); }
+    if (P.links.adm) { novo('grade', '🗓', 'Grade do mês'); novo('posto', '📍', 'Posto fixo'); novo('adm', '⚙', 'ADM'); }
     return;
   }
   if (P.nivel !== 'COORDENADOR') return;
