@@ -1645,7 +1645,15 @@ function copiar(t) {
 function nomeCompleto(n) { return norm(n).split(' ').filter(w => w.length >= 2 && !['DA', 'DE', 'DO', 'DAS', 'DOS', 'E'].includes(w)).length >= 2; }
 function avisar(m) { document.querySelectorAll('.msg-ok.av').forEach(x => x.remove()); const t = document.createElement('div'); t.className = 'msg-ok av'; t.style.cssText = 'position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:40'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2500); }
 const mapa = s => { const m = String(s || '').match(/(-?\d+\.\d+),(-?\d+\.\d+)/); return m ? `<a href="https://www.google.com/maps?q=${m[1]},${m[2]}" target="_blank" style="text-decoration:none" title="${esc(s)}">📍</a>` : ''; };
-async function admCarregar() { AD.d = await apiGet(Object.assign({ f: 'adm', a: ADM }, AD.todos ? { dias: '0' } : {})); }
+async function admCarregar() { AD.d = await apiGet(Object.assign({ f: 'adm', a: ADM }, AD.todos ? { dias: '0' } : {}, AD.antigos ? { antigos: '1' } : {})); }
+async function admLancInicio(limpar) {
+  const el = document.getElementById('lancIni'), v = limpar ? '' : (el ? el.value : '');
+  if (!limpar && !v) { avisar('⚠ Escolha a data de início.'); return; }
+  if (limpar && !confirm('Remover o corte? Os registros e avisos anteriores voltam a aparecer.')) return;
+  try { const r = await admPost({ acao: 'adm_lanc_inicio', data: v }); AD.antigos = false; avisar(r.msg || 'Feito.'); await admCarregar(); admDraw(); }
+  catch (e) { avisar('⚠ ' + (e.message || e)); }
+}
+async function admAntigos(on) { AD.antigos = on; try { await admCarregar(); admDraw(); } catch (e) { alert(e.message || e); } }
 async function admTodos() {
   const b = document.getElementById('admTodosB'); if (b) { b.disabled = true; b.textContent = 'Carregando…'; }
   AD.todos = true;
@@ -2085,6 +2093,12 @@ function admDraw() {
         <input id="fQ" placeholder="Buscar nome…" value="${esc(AD.q)}" style="flex:1;min-width:160px">
       </div>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn pri" onclick="admEditar()">➕ Lançar registro</button><button class="btn" onclick="admCsv()">⬇ Baixar planilha (filtro atual)</button><button class="btn" onclick="admCarregar().then(admDraw)">↻ Atualizar</button></div></div>
+      <div class="card"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:14px">📅 Lançamentos a partir de</b>
+        <input type="date" id="lancIni" value="${esc(D.lancInicio || '')}" style="width:auto">
+        <button class="btn pri" style="padding:6px 12px" onclick="admLancInicio(false)">Salvar</button>${D.lancInicio ? `<button class="btn" style="padding:6px 12px" onclick="admLancInicio(true)">Limpar</button>` : ''}</div>
+        <div class="muted" style="font-size:12px;margin-top:6px">${D.lancInicio
+          ? `Dias antes de <b>${esc(D.lancInicio.split('-').reverse().join('/'))}</b> ficam ocultos e sem aviso de falta de registro (no ADM e para os técnicos). ${D.lancAntigos ? `Mostrando também os anteriores. <button class="btn" style="padding:4px 10px;font-size:12px" onclick="admAntigos(false)">Ocultar anteriores</button>` : (D.lancAntes ? `${D.lancAntes} registro(s) anterior(es) oculto(s). <button class="btn" style="padding:4px 10px;font-size:12px" onclick="admAntigos(true)">Mostrar ocultos</button>` : '')}`
+          : 'Defina a data em que os lançamentos passam a valer: o que for anterior fica oculto e para de gerar aviso de falta.'}</div></div>
       ${(() => {
         const qn = (AD.q || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
         const fs = (D.faltas || []).filter(f => (!AD.ev || f.key === AD.ev) && (!qn || f.nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(qn)));
