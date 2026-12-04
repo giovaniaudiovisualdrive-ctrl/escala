@@ -1358,7 +1358,7 @@ function kmCardHtml() {
   const aberto = k.dias.some(d => d.reg && d.reg.sit === 'EM ANDAMENTO');
   const btnFrota = (k.frota || []).length && !aberto ? `<button class="btn" style="width:100%;justify-content:center;margin-top:8px" onclick="kmAbrir(-1,'saida')">🏢 Vou pegar um carro da empresa</button>` : '';
   if (!k.motorista && !linhas) return btnFrota ? `<div class="card ponto"><h3>🏢 Carro da empresa</h3><div class="muted" style="font-size:12px">Vai usar um carro da empresa? Registre o odômetro ao pegar e ao devolver: o odômetro do carro é um só, junto com o BTLOG.</div>${btnFrota}</div>` : '';
-  return `<div class="card ponto"><h3>🚗 Deslocamento (km)</h3><div class="muted" style="font-size:12px;margin-bottom:6px">${k.motorista ? `Você é o motorista. Ao sair de casa, registre o odômetro com a foto; ao chegar em casa, registre de novo. A administração confere e calcula os km${k.valorKm ? ' (' + kmBrl(k.valorKm) + ' por km, só no veículo próprio)' : ''}.` : 'Registros do carro da empresa.'}</div>
+  return `<div class="card ponto"><h3>🚗 Deslocamento (km)</h3><div class="muted" style="font-size:12px;margin-bottom:6px">${k.motorista ? `Você é o motorista. Ao sair de casa, registre o odômetro com a foto; ao chegar em casa, registre de novo. A administração confere e calcula os km${k.valorKm ? ' (' + kmBrl(k.valorKm) + ' por km' + (k.pagarEmpresa === false ? ', só no veículo próprio' : '') + ')' : ''}.` : 'Registros do carro da empresa.'}</div>
     ${linhas || '<div class="muted" style="font-size:13px">Nenhum dia seu como motorista agora.</div>'}${btnFrota}</div>`;
 }
 const KMF = { foto: null };
@@ -1443,7 +1443,7 @@ async function kmaPost(body, ok) {
   catch (e) { avisar('⚠ ' + (e.message || e)); }
 }
 function kmaRegra() {
-  kmaPost({ acao: 'adm_km_regra', valorKm: document.getElementById('kmaV').value, alertaKm: document.getElementById('kmaA').value, foto: document.getElementById('kmaF').checked });
+  kmaPost({ acao: 'adm_km_regra', valorKm: document.getElementById('kmaV').value, alertaKm: document.getElementById('kmaA').value, foto: document.getElementById('kmaF').checked, pagarEmpresa: document.getElementById('kmaE').checked });
 }
 function kmaMot(nome, on) {
   const ev = KMA.d.eventos.find(e => e.key === KMA.ev); if (!ev) return;
@@ -1538,7 +1538,7 @@ function pfaHtml() {
   const hh = h => (Math.round(h * 100) / 100).toString().replace('.', ',') + ' h';
   const dist = d => d == null ? '' : `<span style="font-size:11px;color:${d > 300 ? 'var(--red)' : 'var(--muted)'}">📍${d} m</span>`;
   return `<div class="card"><h3 style="margin:0 0 6px;font-size:15px">📍 Posto fixo</h3>
-      <div class="muted" style="font-size:12px">Cada coordenador de posto fixo tem um link próprio (sem QR Code). Ele registra a <b>entrada</b> e a <b>saída</b> só no local do posto — a localização do celular é conferida pelo endereço e raio cadastrados — e na saída escreve o que foi feito. Também lança os eventos internos do posto e envia <b>relatórios</b> (ocorrência, quebra, aviso, reclamação) e <b>solicitações</b> (limpeza, ferramenta, uniforme, manutenção…).</div></div>
+      <div class="muted" style="font-size:12px">Cada coordenador de posto fixo tem um link próprio (sem QR Code). Ele registra a <b>entrada</b> e a <b>saída</b> só no local do posto — a localização do celular é conferida pelo endereço e raio cadastrados — e na saída escreve o que foi feito. Também lança os eventos internos do posto e envia <b>relatórios</b> (ocorrência, quebra, aviso, reclamação) e <b>solicitações</b> (limpeza, ferramenta, uniforme, manutenção…).</div>${AD.d && AD.d.opsLink ? `<a class="btn" style="margin-top:8px;text-decoration:none" href="${esc(mesmoSite(AD.d.opsLink))}" target="_blank" rel="noopener">📋 Abrir página da coordenação (postos, eventos e km)</a>` : ''}</div>
     ${(() => {
       const S = D.sols || [], ab = S.filter(x => x.status !== 'RESOLVIDA'), lista = PFA.solF === 'todas' ? S : ab, nv = ab.filter(x => x.status === 'NOVA').length;
       return `<div class="card" style="border:2px solid ${ab.length ? 'var(--amber)' : 'var(--ok)'}">
@@ -1593,6 +1593,7 @@ function kmaHtml() {
         <label style="flex:1;min-width:130px">Valor por km (R$)<input id="kmaV" inputmode="decimal" value="${esc(kmDec(R.valorKm || 0))}"></label>
         <label style="flex:1;min-width:130px">Alerta acima de (km no dia)<input id="kmaA" type="number" min="10" max="5000" value="${esc(R.alertaKm)}"></label>
         <label style="flex:2;min-width:180px;display:flex;gap:6px;align-items:center;text-transform:none;font-size:13px"><input id="kmaF" type="checkbox" style="width:auto;margin:0" ${R.foto ? 'checked' : ''}> Foto do odômetro obrigatória</label>
+        <label style="flex:2;min-width:220px;display:flex;gap:6px;align-items:center;text-transform:none;font-size:13px"><input id="kmaE" type="checkbox" style="width:auto;margin:0" ${R.pagarEmpresa !== false ? 'checked' : ''}> Pagar por km também no carro da empresa (viatura)</label>
         <button class="btn pri" onclick="kmaRegra()">Salvar regra</button></div></div>
     <div class="card"><h3 style="margin:0 0 6px;font-size:15px">Motoristas por evento</h3>
       <div class="muted" style="font-size:12px">Toque no nome para marcar ou tirar. Também dá para marcar pela 🗓 Grade do mês (no nome escalado, botão 🚗) — lá os coordenadores marcam nas funções do setor deles.</div>
@@ -2223,7 +2224,7 @@ function admDraw() {
         ${u.temSenha ? `<button class="btn" onclick="acsAcao('adm_acesso_reset',${i})" title="Apaga a senha: no próximo acesso a pessoa cria outra pelo código no e-mail">🔑 Zerar senha</button>` : ''}
         ${u.email !== D.emailPrincipal ? `<button class="btn" onclick="acsAcao('adm_acesso_del',${i})">🗑</button>` : ''}</div>`; };
     body = `<div class="card"><h3 style="margin:0 0 6px;font-size:15px">${E ? '✏️ Editar acesso' : '➕ Novo acesso'}</h3>
-      <div class="muted" style="font-size:12px">Cada pessoa entra no app (e no Controle) com o próprio e-mail e uma senha que ela mesma cria. <b>Administrador</b> vê tudo, como você. <b>Coordenador</b> vê só as partes que você marcar (e sempre pode mandar o link de cadastro para técnico novo). <b>Técnico</b> vê só a agenda individual dele, com o relatório de horas. <b>Coordenação de postos e km</b> não vê horários: vê os postos fixos (relatórios, solicitações, ocorrências e eventos internos), os eventos externos e a quilometragem dos motoristas, com calendário. Entra com o e-mail (pode ser a conta do BTLOG).</div>
+      <div class="muted" style="font-size:12px">Cada pessoa entra no app (e no Controle) com o próprio e-mail e uma senha que ela mesma cria. <b>Administrador</b> vê tudo, como você. <b>Coordenador</b> vê só as partes que você marcar (e sempre pode mandar o link de cadastro para técnico novo). <b>Técnico</b> vê só a agenda individual dele, com o relatório de horas. <b>Coordenação de postos e km</b> não vê horários: vê os postos fixos (relatórios, solicitações, ocorrências e eventos internos), os eventos externos e a quilometragem dos motoristas, com calendário. Entra com o e-mail (pode ser a conta do BTLOG).${D.opsLink ? ` <a class="btn" style="padding:4px 10px;font-size:12px;text-decoration:none;margin-top:6px" href="${esc(mesmoSite(D.opsLink))}" target="_blank" rel="noopener">📋 Abrir página da coordenação</a>` : ''}</div>
       <div class="pm" style="position:static;display:block;background:none;padding:0">
         <label>E-mail<input id="acE" type="email" inputmode="email" value="${esc(F.email || '')}" ${E ? 'readonly style="opacity:.7"' : ''} placeholder="nome@empresa.com"></label>
         <label>Nome<input id="acN" value="${esc(F.nome || '')}" placeholder="Ex.: ANA" autocapitalize="characters"></label>
