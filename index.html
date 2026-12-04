@@ -3631,6 +3631,8 @@ async function initCoordG() {
   document.title = 'Coordenação';
   const ck = 'bt_cache_cg_' + COORDG.slice(-8);
   try { const c = JSON.parse(lsGet(ck) || 'null'); if (c && c.modo) { CG.d = c; cgDraw(); document.getElementById('load').style.display = 'none'; } } catch (e) { /* sem cache */ }
+  // abriu direto na grade (Controle → Grade do mês): a grade vem da cópia rápida sem esperar os dados da coordenação, que são lentos
+  if (!CG.d && CG.aba === 'gr') { document.getElementById('app').innerHTML = '<div id="gradeBox"></div>'; document.getElementById('load').style.display = 'none'; gradeIniciar('cg'); }
   try { const d = await apiGet({ f: 'coordg', k: COORDG }); const novo = JSON.stringify(d); if (!CG.d || novo !== JSON.stringify(CG.d)) { CG.d = d; cgDraw(); } lsSet(ck, novo);
     if (d.__espelho) setTimeout(async () => { try { const d2 = await apiGet({ f: 'coordg', k: COORDG }); if (JSON.stringify(d2) !== JSON.stringify(CG.d)) { CG.d = d2; cgDraw(); } lsSet(ck, JSON.stringify(d2)); } catch (e) { /* mantém */ } }, 3000); }
   catch (err) { if (!CG.d) document.getElementById('app').innerHTML = `<div class="empty">⚠ ${esc(err.message || err)}</div>`; }
