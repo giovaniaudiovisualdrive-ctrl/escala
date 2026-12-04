@@ -430,6 +430,7 @@ function bipe() {   // toque curto e baixo (o celular também toca o som da noti
 }
 function mostrarAlerta(a) {
   if (!a || !a.texto) return;
+  if (POSTO && /^PR/.test(String(a.id || '')) && window.pfRecPush) { window.pfRecPush(); return; }   // recado do posto: abre o alarme do recado
   const vistos = alertaVistos(); if (a.id && a.id !== 'teste' && vistos.includes(a.id)) return;
   if (a.id && a.id !== 'teste') { vistos.unshift(a.id); lsSet('alerta_vistos', JSON.stringify(vistos.slice(0, 40))); }
   const el = document.getElementById('alertaTela'); if (el) el.remove();
@@ -448,7 +449,7 @@ async function alertaChecar(depois) {   // este celular já está com os alertas
   try { const reg = await navigator.serviceWorker.ready; ALS.sub = await reg.pushManager.getSubscription(); ALS.ok = !!ALS.sub && Notification.permission === 'granted' && lsGet('alerta_ok') === '1'; } catch (e) {}
   if (depois) depois();
 }
-function alertaQuem() { return EV ? { e: EV, nome: lsGet('ponto_nome') || '' } : { t: TOKEN }; }
+function alertaQuem() { return POSTO ? { p: POSTO } : EV ? { e: EV, nome: lsGet('ponto_nome') || '' } : { t: TOKEN }; }
 async function alertaAtivar() {
   const m = document.getElementById('alrMsg'), say = (t, err) => { if (m) m.innerHTML = `<div class="${err ? 'msg-err' : 'msg-ok'}">${t}</div>`; };
   const q = alertaQuem();
@@ -477,10 +478,14 @@ async function alertaDesativar() {
 }
 function alertaCardHtml() {
   const tit = '<h3 style="margin:0 0 6px;font-size:15px">🔔 Alertas da coordenação</h3>';
+  if (ALS.ok && POSTO) return `<div class="card">${tit}<div class="muted" style="font-size:13px">✅ Ativados neste celular: os recados tocam e vibram mesmo com a tela bloqueada.</div>
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn" onclick="alertaTestar()">Testar agora</button><button class="btn" onclick="alertaDesativar()">Desativar</button></div><div id="alrMsg"></div></div>`;
   if (ALS.ok) return `<div class="card">${tit}<div class="muted" style="font-size:13px">✅ Ativados neste celular. Quando a coordenação chamar a equipe ("voltar à sala", "o evento vai começar"), o celular toca e vibra, mesmo com a tela bloqueada.</div>
     <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn" onclick="alertaTestar()">Testar agora</button><button class="btn" onclick="alertaDesativar()">Desativar</button></div><div id="alrMsg"></div></div>`;
   if (IOS && !IOS_APP()) return `<div class="card">${tit}<div class="muted" style="font-size:13px">No iPhone, os alertas funcionam com o app instalado: toque em <b>Compartilhar</b> (⬆️) → <b>Adicionar à Tela de Início</b>, abra pelo ícone novo e ative aqui.</div></div>`;
   if (!ALS.suportado) return `<div class="card">${tit}<div class="muted" style="font-size:13px">Este navegador não recebe alertas. Abra este link no Chrome (Android) ou instale o app na tela inicial (iPhone).</div></div>`;
+  if (POSTO) return `<div class="card">${tit}<div class="muted" style="font-size:13px">Ative para o celular <b>tocar e vibrar com a tela bloqueada</b> quando chegar um recado da coordenação (e a cada lembrete, até você responder).</div>
+    <button class="btn pri" style="width:100%;justify-content:center;margin-top:10px" onclick="alertaAtivar()">🔔 Ativar avisos de recado neste celular</button><div id="alrMsg"></div></div>`;
   return `<div class="card">${tit}<div class="muted" style="font-size:13px">Ative para receber os chamados da coordenação durante o evento (ex.: "Atenção, equipe: voltar à sala!"). O celular toca e vibra, mesmo com a tela bloqueada.</div>
     ${EV ? `<div class="pm" style="position:static;display:block;background:none;padding:0"><label>Seu nome<input id="alrNome" value="${esc(lsGet('ponto_nome') || '')}" placeholder="Nome completo"></label></div>` : ''}
     <button class="btn pri" style="width:100%;justify-content:center;margin-top:10px" onclick="alertaAtivar()">🔔 Ativar alertas neste celular</button><div id="alrMsg"></div></div>`;
@@ -1561,6 +1566,47 @@ async function anxAbrir(sol, id, k) {
     }
   } catch (e) { ov.innerHTML = `<div style="color:#fff">⚠ ${esc(e.message || e)}</div><button class="btn" onclick="document.getElementById('anxOv').remove()">Fechar</button>`; }
 }
+/* ---------- 📌 Recados para os postos (ADM e coordenação de postos): lembrete que toca no posto até ele responder ---------- */
+const REC = { posto: '', min: 15, foto: true, todos: false };
+function recPainelHtml(D, postos, k) {
+  const ps = (postos || []).filter(p => p.ativo), on = ps.filter(p => p.recOn), L = D.recados || [], pend = L.filter(x => x.status === 'PENDENTE');
+  const lista = REC.todos ? L : pend;
+  if (!on.find(p => p.id === REC.posto)) REC.posto = on.length === 1 ? on[0].id : '';
+  const chip = st => st === 'PENDENTE' ? '<span class="chip" style="background:var(--amber);color:#111">⏰ aguardando o posto</span>' : st === 'CONCLUÍDO' ? '<span class="chip" style="background:var(--ok);color:#fff">✅ respondido</span>' : '<span class="chip">cancelado</span>';
+  return `<div class="card" style="border:2px solid ${pend.length ? 'var(--amber)' : 'var(--line)'}"><h3 style="margin:0 0 4px;font-size:15px">📌 Recados para os postos${pend.length ? ` · ${pend.length} aguardando resposta` : ''}</h3>
+    <div class="muted" style="font-size:12px">Ex.: "separar 2 rolos de fibra e colocar no caminhão". O celular do posto toca a cada intervalo escolhido até o posto responder (com a foto do que foi separado, se você pedir).</div>
+    <div style="font-size:12px;font-weight:700;margin-top:10px">Recados ligados em cada posto</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${ps.map(p => `<button class="btn" style="padding:5px 10px;font-size:12px;${p.recOn ? 'border-color:var(--ok);color:var(--ok)' : 'opacity:.75'}" onclick="recCfg('${k}','${esc(p.id)}',${p.recOn ? 'false' : 'true'})">${p.recOn ? '🔔' : '🔕'} ${esc(p.posto)} · ${p.recOn ? 'ligado' : 'desligado'}</button>`).join('') || '<span class="muted" style="font-size:12px">Nenhum posto ativo.</span>'}</div>
+    ${on.length ? `<div class="frm" style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px">
+        <label>Posto<select id="recP"><option value="">Escolha…</option>${on.map(p => `<option value="${esc(p.id)}" ${REC.posto === p.id ? 'selected' : ''}>${esc(p.posto)}</option>`).join('')}</select></label>
+        <label>Lembrar a cada<select id="recM">${(D.recMin || [5, 15, 30, 60]).map(m => `<option value="${m}" ${REC.min === m ? 'selected' : ''}>${m === 60 ? '1 hora' : m + ' minutos'}</option>`).join('')}</select></label>
+        <label style="grid-column:1/-1">Recado<textarea id="recT" rows="3" maxlength="1000" placeholder="Ex.: Separar 2 rolos de fibra da Casa Triva e colocar no caminhão."></textarea></label>
+        <label style="grid-column:1/-1;display:flex;gap:8px;align-items:center;text-transform:none;font-size:14px;color:var(--text)"><input type="checkbox" id="recF" style="width:auto;margin:0" ${REC.foto ? 'checked' : ''}> 📷 Exigir foto para confirmar (ex.: o material já no caminhão)</label></div>
+      <button class="btn pri" style="margin-top:8px" onclick="recEnviar('${k}')">📌 Enviar recado</button>` : '<div class="muted" style="font-size:12px;margin-top:8px">Ligue os recados de um posto acima para poder enviar.</div>'}
+    ${L.length ? `<div class="tabs" style="margin-top:12px"><button class="btn ${!REC.todos ? 'on' : ''}" onclick="REC.todos=false;recRedraw('${k}')">Aguardando (${pend.length})</button><button class="btn ${REC.todos ? 'on' : ''}" onclick="REC.todos=true;recRedraw('${k}')">Últimos 30 dias (${L.length})</button></div>` : ''}
+    ${lista.map(x => `<div class="prow" style="align-items:flex-start;flex-wrap:wrap;${x.status === 'PENDENTE' ? 'border-color:var(--amber)' : ''}"><div class="g" style="flex:1 1 240px">
+        <b>📍 ${esc(x.posto)}</b> ${chip(x.status)}
+        <span class="muted" style="font-size:12px;display:block">${esc(x.em)} · ${esc(x.por)} · lembra a cada ${x.min} min${x.foto ? ' · pede foto' : ''}${x.status === 'PENDENTE' && x.n > 1 ? ` · tocou ${x.n}×` : ''}</span>
+        <span style="font-size:14px;white-space:pre-wrap;display:block;margin-top:4px">${esc(x.txt)}</span>
+        ${x.status === 'CONCLUÍDO' ? `<span style="font-size:13px;white-space:pre-wrap;display:block;margin-top:6px">💬 <span style="font-weight:700">Posto (${esc(x.respEm)}):</span> ${esc(x.resp)}</span>${anxHtml(x, k)}` : x.status === 'CANCELADO' ? `<span class="muted" style="font-size:12px;display:block">${esc(x.resp)}</span>` : ''}</div>
+      ${x.status === 'PENDENTE' ? `<button class="btn" style="padding:5px 9px;font-size:12px" onclick="recCancelar('${k}','${esc(x.id)}')">✕ Cancelar recado</button>` : ''}</div>`).join('') || (L.length ? '<div class="muted" style="font-size:13px;margin-top:6px">Nenhum recado aguardando resposta.</div>' : '')}</div>`;
+}
+function recRedraw(k) { if (k === 'o') opsDraw(); else admDraw(); }
+async function recPost(k, acao, body) {
+  if (k === 'a') return pfaPost(Object.assign({ acao: 'adm_pf_' + acao }, body));
+  try { const r = await apiPost(Object.assign({ acao: 'ops_' + acao, o: OPS }, body)); avisar(r.msg || 'Feito.'); await opsCarregar(); return r; }
+  catch (e) { avisar('⚠ ' + (e.message || e)); }
+}
+function recCfg(k, id, ativo) { recPost(k, 'recados_cfg', { id, ativo }); }
+function recCancelar(k, id) { if (confirm('Cancelar este recado? O alarme do posto para.')) recPost(k, 'recado_cancelar', { id }); }
+async function recEnviar(k) {
+  const v = id => (document.getElementById(id) || {}).value || '';
+  REC.posto = v('recP'); REC.min = +v('recM') || 15; REC.foto = !!(document.getElementById('recF') || {}).checked;
+  if (!REC.posto) return avisar('⚠ Escolha o posto.');
+  if (v('recT').trim().length < 3) return avisar('⚠ Escreva o recado.');
+  const r = await recPost(k, 'recado', { posto: REC.posto, texto: v('recT'), min: REC.min, foto: REC.foto });
+  if (r && r.ok) { const t = document.getElementById('recT'); if (t) t.value = ''; }
+}
 function pfPendAtual() { return (PFA.d && PFA.d.pend) || (AD.d && AD.d.pfPend) || null; }
 function pfSinal() { const p = pfPendAtual(); return !p ? '' : p.abertas ? ` ⚠ ${p.abertas}` : ' ✅'; }
 function pfaSol(id, status) {
@@ -1634,6 +1680,7 @@ function pfaHtml() {
         <div class="tabs" style="margin-top:8px"><button class="btn ${PFA.solF !== 'todas' ? 'on' : ''}" onclick="PFA.solF='abertas';admDraw()">Em aberto (${ab.length})</button><button class="btn ${PFA.solF === 'todas' ? 'on' : ''}" onclick="PFA.solF='todas';admDraw()">Todas do período (${S.length})</button></div>
         ${lista.length ? lista.map(pfaSolHtml).join('') : `<div class="muted" style="font-size:13px">${PFA.solF === 'todas' ? 'Nada enviado no período.' : 'Nenhum relatório ou solicitação pendente.'}</div>`}</div>`;
     })()}
+    ${recPainelHtml(D, D.cad, 'a')}
     <div class="card"><h3 style="margin:0 0 8px;font-size:15px">${e ? (e.id ? '✏ Editar posto' : '➕ Novo posto') : 'Postos e coordenadores'}</h3>
       ${e ? `<div class="frm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">
           <label>Posto (nome)<input id="pfaP" value="${esc(e.posto || '')}" placeholder="Ex.: Hospital Central"></label>
@@ -3830,7 +3877,30 @@ async function initPosto() {
   document.title = 'Posto fixo';
   lsSet('bt_posto', POSTO);
   const app = document.getElementById('app');
-  let D = null, msg = '', ocupado = false, aba = 'ponto', anx = [];
+  let D = null, msg = '', ocupado = false, aba = 'ponto', anx = [], recAnx = {}, recTxt = {}, recMsg = {};
+  const recPend = () => ((D && D.recados) || []).filter(x => x.status === 'PENDENTE');
+  const recBanner = () => { const p = recPend(); if (!p.length || aba === 'rec') return '';
+    return `<div class="card" style="border:2px solid var(--red);background:rgba(220,60,60,.08)"><h3 style="margin:0 0 6px;font-size:15px">📌 ${p.length > 1 ? p.length + ' recados da coordenação aguardando resposta' : 'Recado da coordenação aguardando resposta'}</h3>
+      ${p.map(x => `<div style="font-size:14px;white-space:pre-wrap;margin-top:4px">• ${esc(x.txt)}</div>`).join('')}
+      <button class="btn pri" style="width:100%;justify-content:center;margin-top:10px" onclick="pfAba('rec')">Responder${p.some(x => x.foto) ? ' (com foto)' : ''}</button></div>`; };
+  const recAba = () => { const L = (D.recados || []), p = L.filter(x => x.status === 'PENDENTE'), h = L.filter(x => x.status !== 'PENDENTE');
+    const form = x => { const fs = recAnx[x.id] || [];
+      return `<div class="card frm" style="border:2px solid var(--red)"><div class="muted" style="font-size:12px">📌 ${esc(x.em)} · ${esc(x.por)} · o alarme toca a cada ${x.min} min até responder</div>
+        <div style="font-size:16px;font-weight:700;white-space:pre-wrap;margin:6px 0 4px">${esc(x.txt)}</div>
+        ${x.foto ? '<div class="muted" style="font-size:12px">📷 A coordenação pediu <b>foto</b> do que foi separado (ex.: no caminhão ou no local combinado).</div>' : ''}
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+          <button type="button" class="btn${x.foto ? ' pri' : ''}" onclick="document.getElementById('rcCam${esc(x.id)}').click()" ${ocupado ? 'disabled' : ''}>📷 Tirar foto</button>
+          <button type="button" class="btn" onclick="document.getElementById('rcGal${esc(x.id)}').click()" ${ocupado ? 'disabled' : ''}>🖼 Galeria / arquivo</button></div>
+        <input type="file" id="rcCam${esc(x.id)}" accept="image/*" capture="environment" style="display:none" onchange="pfRecAnx('${esc(x.id)}',this)">
+        <input type="file" id="rcGal${esc(x.id)}" multiple style="display:none" onchange="pfRecAnx('${esc(x.id)}',this)">
+        ${fs.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${fs.map((a, i) => `<div style="position:relative">${a.foto ? `<img src="${a.data}" style="width:84px;height:84px;object-fit:cover;border-radius:8px">` : `<div style="width:84px;height:84px;border-radius:8px;background:var(--panel2);display:flex;align-items:center;justify-content:center;font-size:12px;text-align:center;padding:4px;overflow:hidden">📄 ${esc(a.nome)}</div>`}<button type="button" onclick="pfRecAnxDel('${esc(x.id)}',${i})" style="position:absolute;top:2px;right:2px;border:0;border-radius:50%;width:24px;height:24px;background:rgba(0,0,0,.7);color:#fff;cursor:pointer">✕</button></div>`).join('')}</div>` : ''}
+        <label>Resposta<textarea rows="2" maxlength="1000" placeholder="Ex.: Pedido recebido e enviado: 2 rolos separados e já no caminhão." oninput="pfRecTxt('${esc(x.id)}',this.value)">${esc(recTxt[x.id] || '')}</textarea></label>
+        <button class="btn pri big" style="width:100%;justify-content:center;margin-top:8px" onclick="pfRecResp('${esc(x.id)}')" ${ocupado ? 'disabled' : ''}>✅ Enviar resposta e parar o alarme</button>
+        <div style="margin-top:6px">${recMsg[x.id] || ''}</div></div>`; };
+    return (D.recOn ? '<div id="alertaCard">' + alertaCardHtml() + '</div>' : '<div class="card"><div class="muted" style="font-size:13px">Os recados estão desligados para este posto. Os anteriores continuam abaixo.</div></div>')
+      + (p.length ? p.map(form).join('') : '<div class="card"><div class="muted" style="font-size:13px">✅ Nenhum recado aguardando resposta.</div></div>')
+      + (h.length ? `<div class="card"><h3 style="margin:0 0 6px;font-size:15px">🗂 Recados anteriores</h3>${h.map(x => `<div class="prow" style="align-items:flex-start"><div class="g"><b style="white-space:pre-wrap">${esc(x.txt)}</b><span class="muted" style="font-size:12px;display:block">${esc(x.em)} · ${esc(x.por)}</span>
+          <span style="font-size:13px;display:block;margin-top:4px;color:${x.status === 'CONCLUÍDO' ? 'var(--ok)' : 'var(--muted)'}">${x.status === 'CONCLUÍDO' ? '✅ Respondido ' + esc(x.respEm) + ': ' + esc(x.resp) : esc(x.resp || 'Cancelado')}</span>${anxHtml(x, 'p')}</div></div>`).join('')}</div>` : ''); };
   const carregar = async () => { D = await apiGet({ f: 'posto', p: POSTO }); };
   const solForm = tipo => {
     const cats = tipo === 'rel' ? D.catRel : D.catSol, v = id => (document.getElementById(id) || {}).value || '';
@@ -3872,9 +3942,11 @@ async function initPosto() {
     const obsAtual = (document.getElementById('pfObs') || {}).value || '';
     const nAb = t => (D.sols || []).filter(x => x.tipo === t && x.status !== 'RESOLVIDA').length;
     const abas = [['ponto', '🕒 Entrada e saída'], ['rel', '📝 Relatório' + (nAb('rel') ? ` (${nAb('rel')})` : '')], ['sol', '📦 Solicitações' + (nAb('sol') ? ` (${nAb('sol')})` : '')]];
+    if (D.recOn || (D.recados || []).length) abas.push(['rec', '📌 Recados' + (recPend().length ? ` (${recPend().length})` : '')]);
     const topo = `<header>${logoHtml()}<div><h1>${esc(D.posto)}</h1><div class="sub">Posto fixo · ${esc(D.coord)}</div></div></header>
       ${faixaTema()}
-      <div class="tabs" style="flex-wrap:wrap">${abas.map(([k, l]) => `<button class="btn ${aba === k ? 'on' : ''}" onclick="pfAba('${k}')">${l}</button>`).join('')}</div>`;
+      <div class="tabs" style="flex-wrap:wrap">${abas.map(([k, l]) => `<button class="btn ${aba === k ? 'on' : ''}" ${k === 'rec' && recPend().length ? 'style="border-color:var(--red);color:var(--red)"' : ''} onclick="pfAba('${k}')">${l}</button>`).join('')}</div>${recBanner()}`;
+    if (aba === 'rec') { app.innerHTML = topo + recAba() + '<div class="foot">Este link é só seu: não compartilhe.</div>'; return; }
     if (aba !== 'ponto') { app.innerHTML = topo + solForm(aba) + '<div class="foot">Este link é só seu: não compartilhe.</div>'; anxMiniaturas(); return; }
     app.innerHTML = `${topo}
       <div class="card" style="border:2px solid var(--amber);background:rgba(245,184,61,.08)">
@@ -3937,6 +4009,37 @@ async function initPosto() {
     draw();
   };
   window.pfAnxLeg = (i, t) => { if (anx[i]) anx[i].leg = t; };
+  window.pfRecTxt = (id, t) => { recTxt[id] = t; };
+  window.pfRecAnx = async (id, inp) => { const fs = [...(inp.files || [])]; inp.value = ''; if (!fs.length) return;
+    try { recMsg[id] = '<div class="muted">Preparando…</div>'; draw(); const l = (recAnx[id] || []).concat(await anxLer(fs)); if (l.length > ANX.MAX) throw new Error('No máximo ' + ANX.MAX + ' anexos.'); recAnx[id] = l; recMsg[id] = ''; }
+    catch (e) { recMsg[id] = `<div class="msg-err">${esc(e.message || e)}</div>`; } draw(); };
+  window.pfRecAnxDel = (id, i) => { (recAnx[id] || []).splice(i, 1); draw(); };
+  window.pfRecResp = async id => {
+    if (ocupado) return; const x = recPend().find(r => r.id === id); if (!x) return;
+    const fs = recAnx[id] || [], t = String(recTxt[id] || '').trim();
+    if (x.foto && !fs.some(a => a.foto)) { recMsg[id] = '<div class="msg-err">📷 Tire a foto do que foi separado antes de enviar.</div>'; draw(); return; }
+    if (t.length < 2 && !fs.length) { recMsg[id] = '<div class="msg-err">Escreva a resposta.</div>'; draw(); return; }
+    ocupado = true; recMsg[id] = `<div class="muted">Enviando${fs.length ? ' com ' + fs.length + ' foto(s)/arquivo(s)…' : '…'}</div>`; draw();
+    try { const r = await apiPost({ acao: 'posto_recado_resp', p: POSTO, id, texto: t, anexos: fs.map(a => ({ nome: a.nome, data: a.data, leg: a.leg })) });
+      delete recAnx[id]; delete recTxt[id]; delete recMsg[id]; ocupado = false; recTelaFecha(); await carregar(); draw(); avisar(r.msg || 'Enviado.'); }
+    catch (e) { ocupado = false; recMsg[id] = `<div class="msg-err">${esc(e.message || e)}</div>`; draw(); }
+  };
+  /* alarme do recado: toca na abertura e a cada intervalo até responder (com o link aberto); com avisos ativados, o servidor também toca com a tela bloqueada */
+  const recTelaFecha = () => { const el = document.getElementById('alertaTela'); if (el && el.dataset.rec) el.remove(); clearInterval(window.__recToque); };
+  const recAlarme = forcar => { if (!D) return; const p = recPend(); if (!p.length) return recTelaFecha();
+    const agora = Date.now(), vence = p.filter(x => forcar || agora - (+lsGet('recal_' + x.id) || 0) >= x.min * 60000 - 15000);
+    if (!vence.length || document.getElementById('alertaTela')) return;
+    vence.forEach(x => lsSet('recal_' + x.id, String(agora)));
+    const d = document.createElement('div'); d.id = 'alertaTela'; d.dataset.rec = '1';
+    d.innerHTML = `<div class="ab"><div class="ai">📌</div><h2>${p.length > 1 ? p.length + ' recados da coordenação' : 'Recado da coordenação'}</h2>${p.map(x => `<div class="at">${esc(x.txt)}</div>`).join('')}
+      <div class="muted" style="font-size:13px">${p.some(x => x.foto) ? 'Responda com a foto do que foi separado para o alarme parar.' : 'Responda para o alarme parar.'}</div>
+      <button class="btn pri" id="recIr">Responder agora</button> <button class="btn" id="recDep">Lembrar depois</button></div>`;
+    document.body.appendChild(d);
+    const toca = () => { try { navigator.vibrate && navigator.vibrate([500, 200, 500, 200, 900]); } catch (e) {} bipe(); };
+    toca(); clearInterval(window.__recToque); let n = 0; window.__recToque = setInterval(() => { if (++n > 6 || !document.getElementById('alertaTela')) return clearInterval(window.__recToque); toca(); }, 5000);
+    d.querySelector('#recIr').onclick = () => { recTelaFecha(); pfAba('rec'); };
+    d.querySelector('#recDep').onclick = recTelaFecha; };
+  window.pfRecPush = async () => { try { await carregar(); const a = document.activeElement; if (!(a && /INPUT|TEXTAREA/.test(a.tagName))) draw(); } catch (e) {} recAlarme(true); };
   window.pfAnxDel = i => { anx.splice(i, 1); draw(); };
   window.pfSol = async tipo => {
     if (ocupado) return;
@@ -3958,6 +4061,9 @@ async function initPosto() {
   catch (err) { app.innerHTML = `<div class="empty">⚠ ${esc(err.message || err)}</div>`; if (/inválido|desativado/.test(err.message || '')) lsSet('bt_posto', null); }
   document.getElementById('load').style.display = 'none';
   setInterval(() => { const a = document.activeElement; if (!document.hidden && !ocupado && !(a && /INPUT|TEXTAREA/.test(a.tagName))) recarregar(); }, 60000);
+  setTimeout(() => recAlarme(false), 1500); setInterval(() => recAlarme(false), 15000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) recAlarme(false); });
+  alertaChecar(() => { const el = document.getElementById('alertaCard'); if (el) el.innerHTML = alertaCardHtml(); });
 }
 
 /* ==================== 🧭 COORDENAÇÃO DE POSTOS E KM (?o=) ==================== */
@@ -4034,6 +4140,7 @@ function opsPostosHtml() {
   return `<div class="card" style="border:2px solid ${ab.length ? 'var(--amber)' : 'var(--ok)'}"><h3 style="margin:0 0 4px;font-size:15px">${ab.length ? `⚠ Relatórios, solicitações e ocorrências · ${ab.length} em aberto` : '✅ Relatórios, solicitações e ocorrências · tudo em dia'}</h3>
       <div class="tabs" style="margin-top:8px"><button class="btn ${OP.solF !== 'todas' ? 'on' : ''}" onclick="OP.solF='abertas';opsDraw()">Em aberto (${ab.length})</button><button class="btn ${OP.solF === 'todas' ? 'on' : ''}" onclick="OP.solF='todas';opsDraw()">Todas do mês (${D.sols.length})</button></div>
       ${lista.length ? lista.map(opsSolHtml).join('') : '<div class="muted" style="font-size:13px">Nada por aqui.</div>'}</div>
+    ${recPainelHtml(D, D.postos, 'o')}
     <div class="card"><h3 style="margin:0 0 6px;font-size:15px">🗓 Eventos internos dos postos (${D.evInt.length})</h3>
       ${D.evInt.length ? D.evInt.map(e => `<div class="prow"><div class="g"><b>${esc(e.diaBr)} · ${esc(e.evento)}</b><span class="muted" style="font-size:12px;display:block">📍 ${esc(e.posto)}${e.local ? ' · ' + esc(e.local) : ''} · ${esc(e.coord)}</span>${e.obs ? `<span style="font-size:13px;white-space:pre-wrap;display:block">${esc(e.obs)}</span>` : ''}</div></div>`).join('') : '<div class="muted" style="font-size:13px">Nenhum evento interno neste mês.</div>'}</div>
     <div class="card"><h3 style="margin:0 0 6px;font-size:15px">📍 Postos de serviço (${D.postos.filter(p => p.ativo).length})</h3>

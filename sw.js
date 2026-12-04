@@ -3,7 +3,7 @@
 // Sem internet (ou sinal tão fraco que não responde em 6 s), abre a última cópia guardada no celular.
 // As chamadas ao servidor da planilha (script.google.com) não passam por aqui: o próprio app guarda os
 // registros feitos sem sinal e envia quando a internet volta.
-const V = 'bt-v3';
+const V = 'bt-v4';
 const API = 'https://script.google.com/macros/s/AKfycbzC4SQUnbGNWFK7xlj0xUKbmoMuGYWDN-8AExukFuHmepDC1JiEgVLS3FiH1KIrv9to/exec';
 const LIBS = [
   'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js',                              // leitor de QR Code
@@ -70,7 +70,7 @@ self.addEventListener('push', e => {
     await self.registration.showNotification(titulo, {
       body: corpo, tag: 'alerta', renotify: true, requireInteraction: true, silent: false,
       vibrate: [500, 200, 500, 200, 900], icon: 'icon-192.png', badge: 'icon-192.png',
-      data: { url: self.registration.scope, alerta: a }
+      data: { url: (a && a.url && String(a.url).indexOf('https://') === 0 ? a.url : self.registration.scope), alerta: a }
     });
   })());
 });
@@ -78,7 +78,8 @@ self.addEventListener('notificationclick', e => {
   e.notification.close();
   const a = e.notification.data && e.notification.data.alerta;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
-    const c = cs.find(x => 'focus' in x);
+    const u = e.notification.data && e.notification.data.url, propria = u && u !== self.registration.scope;
+    const c = cs.find(x => 'focus' in x && (!propria || String(x.url).split('#')[0] === u));
     if (c) { c.postMessage({ tipo: 'alerta', alerta: a }); return c.focus(); }
     return self.clients.openWindow((e.notification.data && e.notification.data.url) || './');
   }));
