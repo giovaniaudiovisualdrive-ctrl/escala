@@ -1948,13 +1948,14 @@ function cadListaDraw() {
     if (f === 'bloq' && !c.bloqueio) return false;
     if (f === 'venc' && !(c.vencimentos || []).some(v => v.situacao !== 'OK')) return false;
     if (f === 'agu' && c.status !== 'AGUARDANDO') return false;
-    return !q || norm([c.nome, c.apelido, c.completo, c.funcao, c.telFmt, c.equipe, c.nrs, c.bloqueio].join(' ')).includes(q);
+    if (f.startsWith('eq:') && eqLista(c.equipe).indexOf(f.slice(3)) < 0) return false;
+    return !q || norm([c.nome, c.apelido, c.whats, c.completo, c.funcao, c.telFmt, c.equipe, c.nrs, c.bloqueio].join(' ')).includes(q);
   }).sort((a, b) => (a.c.completo || a.c.nome).localeCompare(b.c.completo || b.c.nome));
   const nDup = window.ACAD.filter(c => (c.duplicados || []).length).length;
   el.innerHTML = (nDup && f !== 'dup' ? `<div class="prow" style="border-color:var(--red);background:rgba(227,38,43,.08)"><div class="g"><b style="color:var(--red)">🟥 ${nDup} cadastro(s) parecem duplicados</b><span class="muted" style="font-size:12px">Mesmo CPF, celular ou nome. Veja e escolha qual manter.</span></div><button class="btn" onclick="AD.cadF='dup';document.getElementById('cadF').value='dup';cadListaDraw()">Ver</button></div>` : '') +
   (lista.length ? lista.map(({ c, i }) => `<div class="prow" style="flex-wrap:wrap;${c.bloqueio || (c.duplicados || []).length ? 'border-color:var(--red)' : ''}${(c.duplicados || []).length ? ';background:rgba(227,38,43,.08)' : ''}"><div class="g" style="flex-basis:100%">
       <b>${esc(c.completo || c.nome)}</b>
-      <span class="muted" style="font-size:12px">${['na escala: ' + c.nome + (c.apelido && c.apelido !== c.nome ? ' (' + c.apelido + ')' : ''), c.telFmt, c.equipe].filter(Boolean).map(esc).join(' · ')}</span>
+      <span class="muted" style="font-size:12px">${['na escala: ' + c.nome + (c.apelido && c.apelido !== c.nome ? ' (' + c.apelido + ')' : ''), c.whats ? '📱 ' + c.whats : '', c.telFmt, c.equipe].filter(Boolean).map(esc).join(' · ')}</span>
       ${c.funcao ? `<span style="font-size:12px">🎛 ${esc(c.funcao)}</span>` : ''}
       ${c.bloqueio ? `<span style="font-size:12px;color:var(--red);font-weight:700">⛔ ${esc(c.bloqueio)}${c.motivo ? ' · ' + esc(c.motivo) : ''} (não pode ser escalado)</span>` : ''}
       ${(c.vencimentos || []).length ? `<span style="font-size:12px">${c.vencimentos.map(v => `<span style="color:${v.situacao === 'VENCIDA' ? 'var(--red)' : v.situacao === 'VENCE LOGO' ? 'var(--amber)' : 'var(--accent)'}">${esc(v.nome)} ${esc(v.data)}${v.situacao !== 'OK' ? ' (' + v.situacao.toLowerCase() + ')' : ''}</span>`).join(' · ')}</span>` : ''}
@@ -1994,11 +1995,13 @@ function pendCadCopiar() {
 }
 
 /* ---------- Importar Excel (.xlsx / .csv) de técnicos ---------- */
-const IMP = { cols: null, linhas: null, map: null, nome: '', res: null, rodando: false };
-const IMP_CAMPOS = [['', '— ignorar —'], ['apelido', 'Nome na escala / apelido'], ['completo', 'Nome completo'], ['cpf', 'CPF'], ['rg', 'RG'], ['cnpj', 'CNPJ'],
+const IMP = { cols: null, abas: null, map: null, nome: '', res: null, rodando: false, trocarTel: true };
+const IMP_CAMPOS = [['', '— ignorar —'], ['apelido', 'Nome na escala / apelido'], ['whats', 'Nome no contato (WhatsApp)'], ['completo', 'Nome completo'], ['prioridade', 'Prioridade'], ['equipe', 'Equipe / setor'], ['cpf', 'CPF'], ['rg', 'RG'], ['cnpj', 'CNPJ'],
   ['tel', 'Celular / WhatsApp'], ['email', 'E-mail'], ['nasc', 'Data de nascimento'], ['pix', 'PIX'], ['endereco', 'Endereço'], ['funcao', 'Função(ões)'], ['cache', 'Cachê / valor'],
   ['nrs', 'NRs'], ['contato', 'Contato de emergência (nome)'], ['telEmerg', 'Telefone de emergência']];
-async function lerXlsx(buf) {
+async function lerXlsx(buf) { return (await lerXlsxAbas(buf))[0].linhas; }
+/* todas as abas do .xlsx, na ordem do arquivo: [{ nome, linhas }] */
+async function lerXlsxAbas(buf) {
   const dv = new DataView(buf); let e = buf.byteLength - 22;
   while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
   if (e < 0) throw new Error('O arquivo não parece um .xlsx. Salve como Excel (.xlsx) ou CSV.');
@@ -2014,21 +2017,37 @@ async function lerXlsx(buf) {
     return await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
   };
   const xml = t => new DOMParser().parseFromString(t, 'application/xml');
-  const ssT = await ler('xl/sharedStrings.xml'), ss = ssT ? [...xml(ssT).getElementsByTagName('si')].map(si => [...si.getElementsByTagName('t')].map(t => t.textContent).join('')) : [];
-  const folhas = Object.keys(ents).filter(k => /^xl\/worksheets\/sheet\d+\.xml$/.test(k)).sort((a, b) => +a.match(/\d+/)[0] - +b.match(/\d+/)[0]);
+  const tag = (d, nome) => [...d.getElementsByTagName('*')].filter(x => x.localName === nome);
+  const ssT = await ler('xl/sharedStrings.xml'), ss = ssT ? tag(xml(ssT), 'si').map(si => tag(si, 't').map(t => t.textContent).join('')) : [];
+  // nomes das abas: xl/workbook.xml (sheet name + r:id) → xl/_rels/workbook.xml.rels (r:id → arquivo)
+  let folhas = [];
+  try {
+    const wb = xml(await ler('xl/workbook.xml')), rl = xml(await ler('xl/_rels/workbook.xml.rels')), alvo = {};
+    tag(rl, 'Relationship').forEach(r => { alvo[r.getAttribute('Id')] = r.getAttribute('Target'); });
+    folhas = tag(wb, 'sheet').map(sh => {
+      const id = sh.getAttribute('r:id') || [...sh.attributes].filter(a => a.localName === 'id').map(a => a.value)[0];
+      let t = String(alvo[id] || '').replace(/^\//, ''); if (t && !/^xl\//.test(t)) t = 'xl/' + t;
+      return { nome: sh.getAttribute('name') || '', arq: t, oculta: /hidden/i.test(sh.getAttribute('state') || '') };
+    }).filter(f => ents[f.arq] && !f.oculta);
+  } catch (e) { folhas = []; }
+  if (!folhas.length) folhas = Object.keys(ents).filter(k => /^xl\/worksheets\/sheet\d+\.xml$/.test(k)).sort((a, b) => +a.match(/\d+/)[0] - +b.match(/\d+/)[0]).map((k, i) => ({ nome: 'Aba ' + (i + 1), arq: k }));
   if (!folhas.length) throw new Error('Não achei nenhuma aba no arquivo.');
   const idx = r => { let c = 0; for (const ch of r.replace(/\d+/g, '')) c = c * 26 + ch.charCodeAt(0) - 64; return c - 1; };
-  const linhas = [];
-  for (const row of xml(await ler(folhas[0])).getElementsByTagName('row')) {
-    const L = [];
-    for (const c of row.getElementsByTagName('c')) {
-      const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0], is = c.getElementsByTagName('is')[0];
-      let val = t === 's' ? ss[+(v && v.textContent)] : t === 'inlineStr' ? (is ? [...is.getElementsByTagName('t')].map(x => x.textContent).join('') : '') : (v ? v.textContent : '');
-      L[idx(c.getAttribute('r') || '')] = val == null ? '' : val;
+  const out = [];
+  for (const f of folhas) {
+    const linhas = [];
+    for (const row of tag(xml(await ler(f.arq)), 'row')) {
+      const L = [];
+      for (const c of tag(row, 'c')) {
+        const t = c.getAttribute('t'), v = tag(c, 'v')[0], is = tag(c, 'is')[0];
+        let val = t === 's' ? ss[+(v && v.textContent)] : t === 'inlineStr' ? (is ? tag(is, 't').map(x => x.textContent).join('') : '') : (v ? v.textContent : '');
+        L[idx(c.getAttribute('r') || '')] = val == null ? '' : val;
+      }
+      linhas.push(Array.from(L, x => x == null ? '' : String(x)));
     }
-    linhas.push(Array.from(L, x => x == null ? '' : String(x)));
+    out.push({ nome: f.nome, linhas });
   }
-  return linhas;
+  return out;
 }
 function lerCsv(t) {
   t = t.replace(/^﻿/, ''); const sep = (t.split('\n')[0].match(/;/g) || []).length >= (t.split('\n')[0].match(/,/g) || []).length ? ';' : ',';
@@ -2045,6 +2064,9 @@ function impAdivinhar(h) {
   const k = norm(h), fun = (AD.d.opcoesFuncao || []).concat(['COORDENADOR']).find(f => norm(f) === k);
   if (!k) return '';
   if (fun) return 'f:' + fun;
+  if (/WHATS|ZAP|NOME DE CONTATO|NOME NO CONTATO|CONTATO SALVO|SALVO COMO|NOME NA AGENDA/.test(k) && !/EMERG/.test(k) && (/NOME|CONTATO|SALVO/.test(k))) return 'whats';
+  if (/PRIORIDADE/.test(k)) return 'prioridade';
+  if (/^EQUIPE|^SETOR/.test(k)) return 'equipe';
   if (/APELIDO|NOME NA ESCALA|NOME ESCALA|NOME DE GUERRA|NOME CURTO|COMO E CHAMADO/.test(k)) return 'apelido';
   if (/EMERG/.test(k)) return /NOME/.test(k) ? 'contato' : 'telEmerg';
   if (/NOME DO CONTATO|CONTATO DE/.test(k)) return 'contato';
@@ -2062,36 +2084,59 @@ function impAdivinhar(h) {
   if (/CACH|VALOR|DIARIA|PRECO/.test(k)) return 'cache';
   return '';
 }
+/* aba → setor/equipe: o nome da aba vira a equipe (SOM, LUZ, VÍDEO PPT…); planilha de uma aba só/CSV: sem equipe */
+function impEquipeDeAba(nome, varias) { const t = String(nome || '').trim().toUpperCase(); return !varias || /^(ABA|PLANILHA|SHEET|FOLHA)\s*\d+$/.test(t) ? '' : t; }
 async function impArquivo(file) {
   if (!file) return;
   const box = document.getElementById('impBox'); box.innerHTML = '<div class="muted" style="margin-top:8px">Lendo o arquivo…</div>';
   try {
-    const rows = /\.csv$/i.test(file.name) ? lerCsv(await file.text()) : await lerXlsx(await file.arrayBuffer());
-    let h = rows.findIndex((r, i) => i < 15 && r.filter(c => impAdivinhar(c)).length >= 2);
-    if (h < 0) h = 0;
-    IMP.cols = rows[h].map(c => String(c || '').trim());
-    IMP.linhas = rows.slice(h + 1).map((r, i) => ({ r, n: h + i + 2 })).filter(x => x.r.some(c => String(c).trim()));
-    IMP.map = IMP.cols.map(impAdivinhar); IMP.nome = file.name; IMP.res = null;
+    const abas = /\.csv$/i.test(file.name) ? [{ nome: file.name.replace(/\.csv$/i, ''), linhas: lerCsv(await file.text()) }] : await lerXlsxAbas(await file.arrayBuffer());
+    const varias = abas.length > 1, cols = [], vistos = {};
+    IMP.abas = abas.map(a => {
+      const rows = a.linhas;
+      let h = rows.findIndex((r, i) => i < 15 && r.filter(c => impAdivinhar(c)).length >= 2);
+      if (h < 0) h = 0;
+      const cab = (rows[h] || []).map(c => String(c || '').trim());
+      cab.forEach(c => { const k = norm(c); if (k && !vistos[k]) { vistos[k] = 1; cols.push(c); } });
+      const linhas = rows.slice(h + 1).map((r, i) => ({ r, n: h + i + 2 })).filter(x => x.r.some(c => String(c).trim()));
+      return { nome: a.nome, cab, linhas, equipe: impEquipeDeAba(a.nome, varias), usar: linhas.length > 0 };
+    });
+    IMP.cols = cols; IMP.map = cols.map(impAdivinhar); IMP.nome = file.name; IMP.res = null;
     impDraw();
   } catch (e) { box.innerHTML = `<div class="msg-err">⚠ ${esc(e.message || e)}</div>`; }
 }
+function impTotal() { return (IMP.abas || []).filter(a => a.usar).reduce((t, a) => t + a.linhas.length, 0); }
 function impDraw() {
   const box = document.getElementById('impBox'); if (!box || !IMP.cols) return;
   const opts = sel => IMP_CAMPOS.map(([v, l]) => `<option value="${v}" ${sel === v ? 'selected' : ''}>${l}</option>`).join('') +
     (AD.d.opcoesFuncao || []).concat(['COORDENADOR']).map(f => `<option value="f:${esc(f)}" ${sel === 'f:' + f ? 'selected' : ''}>Cachê de ${esc(f)}</option>`).join('');
-  const ex = IMP.linhas.slice(0, 2);
-  box.innerHTML = `<div style="margin-top:10px"><b>${esc(IMP.nome)}</b> · ${IMP.linhas.length} linha(s). Confira o que é cada coluna:</div>
-    ${IMP.cols.map((c, j) => c || ex.some(x => x.r[j]) ? `<div class="prow" style="flex-wrap:wrap"><div class="g"><b>${esc(c || 'coluna ' + (j + 1))}</b><span class="muted" style="font-size:12px">ex.: ${esc(ex.map(x => x.r[j] || '—').join(' | '))}</span></div>
-      <select data-j="${j}" class="impSel" style="flex:0 0 auto;margin:0;max-width:240px">${opts(IMP.map[j])}</select></div>` : '').join('')}
+  const exemplo = c => { const k = norm(c), v = []; for (const a of IMP.abas) { const j = a.cab.findIndex(x => norm(x) === k); if (j < 0) continue; for (const x of a.linhas) { if (x.r[j]) v.push(x.r[j]); if (v.length >= 2) return v; } } return v; };
+  const varias = IMP.abas.length > 1;
+  box.innerHTML = `<div style="margin-top:10px"><b>${esc(IMP.nome)}</b> · ${IMP.abas.length} aba(s) · ${impTotal()} linha(s) marcadas.</div>
+    <div class="muted" style="font-size:11px;margin-top:10px;text-transform:uppercase;letter-spacing:.5px;font-weight:700">${varias ? 'Abas → equipe / setor' : 'Equipe / setor (opcional)'}</div>
+    <div class="muted" style="font-size:12px">${varias ? 'Cada aba é um setor: quem estiver na aba entra nessa equipe (soma com as que já tem, sem tirar nenhuma).' : 'Se preencher, todos desta lista entram nessa equipe.'}</div>
+    ${IMP.abas.map((a, i) => `<div class="prow" style="flex-wrap:wrap"><label style="display:flex;align-items:center;gap:8px;flex:1;min-width:160px;margin:0"><input type="checkbox" class="impAbaU" data-i="${i}" ${a.usar ? 'checked' : ''} style="width:auto;margin:0">
+      <span><b>${esc(a.nome)}</b> <span class="muted" style="font-size:12px">${a.linhas.length} linha(s)</span></span></label>
+      <input class="impAbaE" data-i="${i}" value="${esc(a.equipe)}" placeholder="Equipe (ex.: SOM)" autocapitalize="characters" style="flex:0 0 200px;margin:0;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:9px;color:var(--text);font:inherit;font-size:15px"></div>`).join('')}
+    <div class="muted" style="font-size:11px;margin-top:12px;text-transform:uppercase;letter-spacing:.5px;font-weight:700">Colunas</div>
+    ${IMP.cols.map((c, j) => `<div class="prow" style="flex-wrap:wrap"><div class="g"><b>${esc(c)}</b><span class="muted" style="font-size:12px">ex.: ${esc(exemplo(c).join(' | ') || '—')}</span></div>
+      <select data-j="${j}" class="impSel" style="flex:0 0 auto;margin:0;max-width:240px;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:8px;color:var(--text);font:inherit;font-size:14px">${opts(IMP.map[j])}</select></div>`).join('')}
+    <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;text-transform:none"><input type="checkbox" id="impTel" ${IMP.trocarTel ? 'checked' : ''} style="width:auto;margin:0"> Atualizar o celular de quem já tem cadastro quando o da lista for diferente</label>
+    <div class="muted" style="font-size:12px;margin-top:6px">Quem já tem cadastro (achado pelo CPF, celular ou nome): só completa o que falta, soma a equipe da aba, põe a prioridade se estiver vazia e guarda o nome do contato do WhatsApp. Quem não tem: é criado com tudo.</div>
     <div id="impMsg"></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn pri" id="impGo" ${IMP.rodando ? 'disabled' : ''}>📥 Importar ${IMP.linhas.length} técnico(s)</button><button class="btn" onclick="IMP.cols=null;document.getElementById('impBox').innerHTML='';document.getElementById('impArq').value=''">Cancelar</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn pri" id="impGo" ${IMP.rodando ? 'disabled' : ''}>📥 Importar ${impTotal()} linha(s)</button><button class="btn" onclick="IMP.cols=null;document.getElementById('impBox').innerHTML='';document.getElementById('impArq').value=''">Cancelar</button></div>
     ${IMP.res ? impResHtml(IMP.res) : ''}`;
   box.querySelectorAll('.impSel').forEach(s => s.onchange = () => { IMP.map[+s.dataset.j] = s.value; });
+  box.querySelectorAll('.impAbaU').forEach(s => s.onchange = () => { IMP.abas[+s.dataset.i].usar = s.checked; impDraw(); });
+  box.querySelectorAll('.impAbaE').forEach(s => s.oninput = () => { IMP.abas[+s.dataset.i].equipe = s.value.toUpperCase(); });
+  document.getElementById('impTel').onchange = e => { IMP.trocarTel = e.target.checked; };
   document.getElementById('impGo').onclick = impRodar;
 }
-function impLinha(x) {
-  const o = { linha: x.n, funcoes: [] }; let funcs = [], cache = '';
-  IMP.map.forEach((m, j) => {
+function impLinha(x, aba) {
+  const o = { linha: (aba && IMP.abas.length > 1 ? aba.nome + ' ' : '') + x.n, funcoes: [] }; let funcs = [], cache = '';
+  const mapa = {}; IMP.cols.forEach((c, j) => { mapa[norm(c)] = IMP.map[j]; });
+  (aba ? aba.cab : IMP.cols).forEach((c, j) => {
+    const m = mapa[norm(c)];
     let v = String(x.r[j] == null ? '' : x.r[j]).trim(); if (!m || !v) return;
     if (m === 'nasc' && /^\d{4,5}(\.\d+)?$/.test(v)) { const d = new Date(Math.round((+v - 25569) * 864e5)); v = d.toISOString().slice(0, 10).split('-').reverse().join('/'); }
     if ((m === 'cpf' || m === 'tel' || m === 'telEmerg') && /e\+?\d+$/i.test(v)) v = String(Math.round(+v));
@@ -2100,6 +2145,7 @@ function impLinha(x) {
     if (m === 'cache') { cache = v; return; }
     o[m] = o[m] ? o[m] + ' ' + v : v;
   });
+  if (aba && aba.equipe.trim()) o.equipe = aba.equipe.trim();
   funcs.forEach(f => o.funcoes.push({ funcao: f, valor: cache }));
   if (!funcs.length && cache && o.funcoes.length === 0) o.cacheSemFuncao = cache;
   return o;
@@ -2107,13 +2153,15 @@ function impLinha(x) {
 async function impRodar() {
   if (IMP.rodando) return;
   if (!IMP.map.some(m => m === 'completo' || m === 'apelido')) return alert('Marque qual coluna é o nome (nome completo ou nome na escala).');
-  const linhas = IMP.linhas.map(impLinha).filter(o => o.completo || o.apelido);
-  if (!confirm('Importar ' + linhas.length + ' técnico(s)? Quem já tem cadastro só recebe os dados que estiverem faltando.')) return;
+  const linhas = [];
+  IMP.abas.filter(a => a.usar).forEach(a => a.linhas.forEach(x => { const o = impLinha(x, a); if (o.completo || o.apelido) linhas.push(o); }));
+  if (!linhas.length) return alert('Nenhuma linha com nome nas abas marcadas.');
+  if (!confirm('Importar ' + linhas.length + ' linha(s)? Quem já tem cadastro só recebe o que estiver faltando (e a equipe da aba).')) return;
   IMP.rodando = true; const tot = { novos: 0, atualizados: 0, iguais: 0, erros: [], avisos: [] };
   try {
     for (let i = 0; i < linhas.length; i += 20) {
       document.getElementById('impMsg').innerHTML = `<div class="muted" style="margin-top:8px">Importando ${Math.min(i + 20, linhas.length)} de ${linhas.length}…</div>`;
-      const r = await admPost({ acao: 'adm_cad_importar', linhas: linhas.slice(i, i + 20) });
+      const r = await admPost({ acao: 'adm_cad_importar', linhas: linhas.slice(i, i + 20), trocarTel: IMP.trocarTel });
       tot.novos += r.novos; tot.atualizados += r.atualizados; tot.iguais += r.iguais; tot.erros.push(...r.erros); tot.avisos.push(...r.avisos);
     }
     IMP.res = tot; avisar('✅ Importação concluída');
@@ -2279,13 +2327,13 @@ function admDraw() {
       </div>
     ${pendCadHtml(D.pendCad || [])}
     <div class="card"><h3 style="margin:0 0 6px;font-size:15px">📥 Importar técnicos de um Excel</h3>
-      <div class="muted" style="font-size:12px">Escolha o arquivo (.xlsx ou .csv). O app reconhece as colunas pelo título: nome, apelido, CPF, RG, telefone, e-mail, nascimento, PIX, endereço, função e cachê (também aceita uma coluna por função, com o valor de cada uma). Quem já tem cadastro (mesmo CPF, celular ou nome) só recebe o que estiver faltando; quem não tem vira cadastro novo.</div>
+      <div class="muted" style="font-size:12px">Escolha o arquivo (.xlsx ou .csv). <b>Uma aba por setor</b> (SOM, LUZ, VÍDEO PPT…): cada aba vira a equipe de quem está nela. O app reconhece as colunas pelo título: nome, apelido, CPF, RG, telefone, e-mail, nascimento, PIX, endereço, função e cachê (também aceita uma coluna por função, com o valor de cada uma). Quem já tem cadastro (mesmo CPF, celular ou nome) só recebe o que estiver faltando; quem não tem vira cadastro novo.</div>
       <input type="file" id="impArq" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="margin-top:10px">
       <div id="impBox"></div></div>
     ${window.ACAD.length ? `<div class="card"><h3 style="margin:0 0 6px;font-size:15px">🗂 Banco de técnicos <span class="muted" style="font-size:12px;font-weight:400">(${window.ACAD.length})</span></h3>
       <div class="muted" style="font-size:12px">Toque em <b>✏ Ficha</b> para ver e editar tudo do técnico: documentos, funções habilitadas, NRs e validades, veículo, avaliação e bloqueio.</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><input id="cadQ" placeholder="🔎 Buscar por nome, apelido, função, CPF, placa…" style="flex:1;min-width:200px;margin:0" value="${esc(AD.cadQ || '')}" oninput="AD.cadQ=this.value;cadListaDraw()">
-        <select id="cadF" style="flex:0 0 auto;margin:0" onchange="AD.cadF=this.value;cadListaDraw()">${[['', 'Todos'], ['dup', '🟥 Possíveis duplicados'], ['bloq', '⛔ Bloqueados'], ['venc', '⚠ NR/ASO vencida ou vencendo'], ['agu', '⏳ Aguardando preenchimento']].map(([v, l]) => `<option value="${v}" ${(AD.cadF || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <select id="cadF" style="flex:0 0 auto;margin:0" onchange="AD.cadF=this.value;cadListaDraw()">${[['', 'Todos'], ['dup', '🟥 Possíveis duplicados'], ['bloq', '⛔ Bloqueados'], ['venc', '⚠ NR/ASO vencida ou vencendo'], ['agu', '⏳ Aguardando preenchimento']].concat((() => { const o = []; window.ACAD.forEach(c => eqLista(c.equipe).forEach(e => { if (o.indexOf(e) < 0) o.push(e); })); return o.sort().map(e => ['eq:' + e, '👥 Equipe ' + e]); })()).map(([v, l]) => `<option value="${v}" ${(AD.cadF || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div id="cadLista"></div></div>` : ''}
     <div class="card"><h3 style="margin:0 0 6px;font-size:15px">🍽️ Valores de refeição</h3>
       <div class="muted" style="font-size:12px">Aparecem no link de cadastro e na agenda de cada técnico.</div>
@@ -2849,7 +2897,10 @@ async function abrirMeusDados() {
 /* ficha do técnico (só ADM): validades, veículo, avaliação e bloqueio */
 const FICHA_OPC = { prioridade: ['', 'ALTA', 'INTERMEDIÁRIA', 'BAIXA'], conhecimento: ['', 'ÓTIMO', 'BOM', 'REGULAR', 'RUIM'], comportamento: ['', 'PROATIVO', 'FAZ O DELE', 'NEGATIVO'],
   ocorrencias: ['', 'NUNCA TIVE PROBLEMAS', 'TIVE PROBLEMAS'], dirige: ['', 'SIM', 'NÃO'], veiculo: ['', 'CARRO', 'MOTO', 'CARRO E MOTO', 'CAMINHÃO'], bloqueio: ['', 'LISTA NEGRA', 'RETIDO'],
-  equipe: ['', 'VÍDEO', 'FILMAGEM', 'VEÍCULOS / TRANSPORTE'] };
+  equipe: ['', 'SOM', 'LUZ', 'VÍDEO', 'VÍDEO PPT', 'RESOLUME', 'PROCESSAMENTO', 'LED MONTAGEM', 'FILMAGEM', 'VEÍCULOS / TRANSPORTE'] };
+/* equipes do técnico: várias, separadas por vírgula (ex.: "SOM, LUZ") */
+const eqLista = t => String(t || '').split(/\s*[,;]\s*/).map(x => x.trim().toUpperCase()).filter(Boolean);
+function eqTodas() { const o = FICHA_OPC.equipe.filter(Boolean).slice(); (window.ACAD || []).forEach(c => eqLista(c.equipe).forEach(e => { if (o.indexOf(e) < 0) o.push(e); })); return o; }
 function fichaHtml(F) {
   const iso = t => String(t || '').replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, '$3-$2-$1');
   const sel = (k, l) => { const o = FICHA_OPC[k].slice(); const v = String(F[k] || '').toUpperCase(); if (v && o.indexOf(v) < 0) o.push(v);
@@ -2858,7 +2909,10 @@ function fichaHtml(F) {
   const cert = (k, l) => `<div style="display:flex;gap:8px;flex-wrap:wrap"><label style="flex:0 0 170px">${l} – validade<input id="fi_${k}Val" type="date" value="${esc(iso(F[k + 'Val']))}"></label>
     <label style="flex:1;min-width:180px">Link do certificado${F[k + 'Link'] ? ` · <a href="${esc(F[k + 'Link'])}" target="_blank" rel="noopener" style="text-transform:none">abrir</a>` : ''}<input id="fi_${k}Link" value="${esc(F[k + 'Link'] || '')}" placeholder="https://drive.google.com/…"></label></div>`;
   return `<div class="card" style="margin-top:14px;border-color:var(--accent)"><h3 style="margin:0 0 4px;font-size:15px">🗂 Ficha (só a administração vê)</h3><div class="pm" style="position:static;display:block;background:none;padding:0">
-    <div style="display:flex;gap:8px;flex-wrap:wrap">${txt('apelido', 'Apelido', 'autocapitalize="characters"')}${sel('equipe', 'Equipe')}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${txt('apelido', 'Apelido', 'autocapitalize="characters"')}${txt('whats', 'Nome no contato (WhatsApp)', 'placeholder="Ex.: Santiago / Thiago"')}</div>
+    ${(() => { const tem = eqLista(F.equipe), todas = eqTodas(); tem.forEach(e => { if (todas.indexOf(e) < 0) todas.push(e); });
+      return `<div style="margin-top:8px"><div style="font-size:12px;font-weight:600;margin-bottom:4px">Equipes / setores</div><div id="fi_eqs" style="display:flex;gap:6px;flex-wrap:wrap">${todas.map(e => `<label style="display:flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:16px;padding:4px 10px;margin:0;font-size:12px;text-transform:none;cursor:pointer"><input type="checkbox" value="${esc(e)}" ${tem.indexOf(e) >= 0 ? 'checked' : ''} style="width:auto;margin:0">${esc(e)}</label>`).join('')}</div>
+        <input id="fi_eqOutra" placeholder="Outra equipe (opcional)" autocapitalize="characters" style="margin-top:6px"></div>`; })()}
     <div class="muted" style="font-size:11px;margin-top:12px;text-transform:uppercase;letter-spacing:.5px;font-weight:700">ASO e NRs (validade e certificado)</div>
     ${cert('aso', 'ASO')}${cert('nr10', 'NR-10')}${cert('nr18', 'NR-18')}${cert('nr35', 'NR-35')}
     <div class="muted" style="font-size:11px;margin-top:12px;text-transform:uppercase;letter-spacing:.5px;font-weight:700">Veículo</div>
@@ -2871,8 +2925,10 @@ function fichaHtml(F) {
     <div style="display:flex;gap:8px;flex-wrap:wrap">${sel('bloqueio', 'Bloqueio (impede escalar)')}${txt('motivo', 'Motivo do bloqueio')}</div></div></div>`;
 }
 function fichaLer() {
-  const o = {}; ['apelido', 'equipe', 'prioridade', 'conhecimento', 'comportamento', 'ocorrencias', 'acoes', 'asoVal', 'asoLink', 'nr10Val', 'nr10Link', 'nr18Val', 'nr18Link', 'nr35Val', 'nr35Link',
+  const o = {}; ['apelido', 'whats', 'prioridade', 'conhecimento', 'comportamento', 'ocorrencias', 'acoes', 'asoVal', 'asoLink', 'nr10Val', 'nr10Link', 'nr18Val', 'nr18Link', 'nr35Val', 'nr35Link',
     'dirige', 'veiculo', 'modelo', 'placa', 'obs', 'bloqueio', 'motivo'].forEach(k => { const e = document.getElementById('fi_' + k); o[k] = e ? e.value : ''; });
+  const box = document.getElementById('fi_eqs');
+  if (box) { const l = [...box.querySelectorAll('input:checked')].map(x => x.value); eqLista((document.getElementById('fi_eqOutra') || {}).value).forEach(e => { if (l.indexOf(e) < 0) l.push(e); }); o.equipe = l.join(', '); }
   return o;
 }
 /* ADM: editar o cadastro de qualquer técnico */
