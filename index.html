@@ -1584,7 +1584,7 @@ function kmaHtml() {
     <div class="card"><h3 style="margin:0 0 6px;font-size:15px">Totais por pessoa</h3>
       ${Object.values(tot).sort((a, b) => a.n.localeCompare(b.n)).map(t => `<div class="prow"><div class="g"><b>${esc(t.n)}</b><span class="muted" style="font-size:12px">${t.d} dia(s)${t.pend ? ` · <span style="color:var(--amber)">${t.pend} a conferir</span>` : ''}</span></div><div style="text-align:right;font-size:13px"><b>${kmFmt(t.km)} km</b><span class="muted" style="display:block">${kmBrl(t.v)}</span></div></div>`).join('') || '<div class="muted">Nada no período.</div>'}</div>
     <div class="card"><h3 style="margin:0 0 6px;font-size:15px">Registros · ${regs.length}</h3>
-      ${regs.map((r, i) => `<div class="prow" style="align-items:flex-start;flex-wrap:wrap"><div class="g"><b>${esc(r.nome)} · ${esc(r.diaBr)}</b><span class="muted" style="font-size:12px">${esc(r.evento)}${r.os ? ' · ' + esc(r.os) : ''}</span>
+      ${regs.map((r, i) => `<div class="prow" style="align-items:flex-start;flex-wrap:wrap"><div class="g"><b>${esc(r.nome)} · ${esc(r.diaBr)}</b><span class="muted" style="font-size:12px">${esc(r.evento)}${r.os ? ' · ' + esc(r.os) : ''}${r.veic ? ' · 🚗 ' + esc(r.veic.toLowerCase()) : ''}</span>
           <span style="font-size:12px">🏠 ${esc(r.partida)}</span>
           <span style="font-size:13px;margin-top:2px">Saída ${esc(r.hIn)} · <b>${kmFmt(r.odoIn)}</b> ${mapa(r.locIn)} → ${r.odoOut != null ? `Chegada ${esc(r.hOut)} · <b>${kmFmt(r.odoOut)}</b> ${mapa(r.locOut)}` : '<b style="color:var(--amber)">sem a chegada</b>'}</span>
           ${r.obs ? `<span style="font-size:12px;${/⚠/.test(r.obs) ? 'color:var(--amber)' : ''}">${esc(r.obs)}</span>` : ''}
@@ -2190,7 +2190,7 @@ function admDraw() {
     const L = D.acessos || [], E = AC.edit ? L.find(x => x.email === AC.edit) : null, F = E || AC.novo || { nivel: 'TÉCNICO', perms: ['agenda', 'escala', 'pendencias', 'qr'] };
     window.AACS = L;
     const PERM = [['agenda', 'Agenda da equipe'], ['escala', 'Escala técnica'], ['pendencias', 'Pendências'], ['qr', 'QR Code e conferência'], ['alerta', '📣 Alerta para a equipe (toca o celular dos técnicos)']];
-    const nivelTxt = { ADMIN: '👑 Administrador', COORDENADOR: '🧭 Coordenador', 'TÉCNICO': '👤 Técnico' };
+    const nivelTxt = { ADMIN: '👑 Administrador', COORDENADOR: '🧭 Coordenador', OPERACIONAL: '📋 Coordenação de postos e km', 'TÉCNICO': '👤 Técnico' };
     const grupo = n => L.filter(x => x.nivel === n);
     const linha = u => { const i = L.indexOf(u); return `<div class="prow" style="flex-wrap:wrap;${u.ativo ? '' : 'opacity:.55'}"><div class="g" style="flex-basis:100%"><b>${esc(u.nome)}${u.ativo ? '' : ' · desativado'}</b><span class="muted" style="font-size:12px">${esc(u.email)}${u.pessoa && u.pessoa !== u.nome ? ' · na escala: ' + esc(u.pessoa) : ''}${u.celFmt ? ' · ' + esc(u.celFmt) : ''}</span>
         ${u.nivel === 'COORDENADOR' ? `<span style="font-size:12px">Pode ver: ${u.perms.map(k => esc((PERM.find(p => p[0] === k) || [k, k])[1])).join(', ')}</span><span style="font-size:12px">Setores na escala: ${(u.setores || []).map(x => ({ video: 'Vídeo', som: 'Som', luz: 'Luz' })[x]).join(', ') || '<span style="color:var(--amber)">nenhum (só coordenador, posto, montador e carregador)</span>'}</span>` : ''}
@@ -2200,17 +2200,17 @@ function admDraw() {
         ${u.temSenha ? `<button class="btn" onclick="acsAcao('adm_acesso_reset',${i})" title="Apaga a senha: no próximo acesso a pessoa cria outra pelo código no e-mail">🔑 Zerar senha</button>` : ''}
         ${u.email !== D.emailPrincipal ? `<button class="btn" onclick="acsAcao('adm_acesso_del',${i})">🗑</button>` : ''}</div>`; };
     body = `<div class="card"><h3 style="margin:0 0 6px;font-size:15px">${E ? '✏️ Editar acesso' : '➕ Novo acesso'}</h3>
-      <div class="muted" style="font-size:12px">Cada pessoa entra no app (e no Controle) com o próprio e-mail e uma senha que ela mesma cria. <b>Administrador</b> vê tudo, como você. <b>Coordenador</b> vê só as partes que você marcar (e sempre pode mandar o link de cadastro para técnico novo). <b>Técnico</b> vê só a agenda individual dele, com o relatório de horas.</div>
+      <div class="muted" style="font-size:12px">Cada pessoa entra no app (e no Controle) com o próprio e-mail e uma senha que ela mesma cria. <b>Administrador</b> vê tudo, como você. <b>Coordenador</b> vê só as partes que você marcar (e sempre pode mandar o link de cadastro para técnico novo). <b>Técnico</b> vê só a agenda individual dele, com o relatório de horas. <b>Coordenação de postos e km</b> não vê horários: vê os postos fixos (relatórios, solicitações, ocorrências e eventos internos), os eventos externos e a quilometragem dos motoristas, com calendário. Entra com o e-mail (pode ser a conta do BTLOG).</div>
       <div class="pm" style="position:static;display:block;background:none;padding:0">
         <label>E-mail<input id="acE" type="email" inputmode="email" value="${esc(F.email || '')}" ${E ? 'readonly style="opacity:.7"' : ''} placeholder="nome@empresa.com"></label>
         <label>Nome<input id="acN" value="${esc(F.nome || '')}" placeholder="Ex.: ANA" autocapitalize="characters"></label>
-        <label>Nível<select id="acL">${['ADMIN', 'COORDENADOR', 'TÉCNICO'].map(n => `<option value="${n}" ${F.nivel === n ? 'selected' : ''}>${nivelTxt[n]}</option>`).join('')}</select></label>
+        <label>Nível<select id="acL">${['ADMIN', 'COORDENADOR', 'OPERACIONAL', 'TÉCNICO'].map(n => `<option value="${n}" ${F.nivel === n ? 'selected' : ''}>${nivelTxt[n]}</option>`).join('')}</select></label>
         <div id="acPermBox" style="${F.nivel === 'COORDENADOR' ? '' : 'display:none'}"><label>O que o coordenador pode ver</label>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${PERM.map(([k, l]) => `<label style="display:flex;gap:6px;align-items:center;text-transform:none;font-size:14px;color:var(--text);margin:0;border:1px solid var(--line);border-radius:999px;padding:6px 12px"><input type="checkbox" class="acP" value="${k}" ${(F.perms || []).includes(k) ? 'checked' : ''} style="width:auto;margin:0">${l}</label>`).join('')}</div></div>
         <div id="acSetBox" style="${F.nivel === 'COORDENADOR' ? '' : 'display:none'}"><label>Setor(es) que o coordenador altera na escala</label>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${[['video', '🎬 Vídeo'], ['som', '🔊 Som'], ['luz', '💡 Luz']].map(([k, l]) => `<label style="display:flex;gap:6px;align-items:center;text-transform:none;font-size:14px;color:var(--text);margin:0;border:1px solid var(--line);border-radius:999px;padding:6px 12px"><input type="checkbox" class="acSt" value="${k}" style="width:auto;margin:0" ${(F.setores || []).includes(k) ? 'checked' : ''}> ${l}</label>`).join('')}</div>
           <div class="muted" style="font-size:12px;margin-top:4px">Coordenador, coordenador de posto, montador de palco e carregador: qualquer coordenador altera. Técnico AV: Vídeo ou Som. Precisa também da permissão "escala".</div></div>
-        <div id="acPesBox" style="${F.nivel === 'ADMIN' ? 'display:none' : ''}"><label>Nome na escala <span style="text-transform:none;font-weight:400">(como aparece na planilha; em branco = o nome acima)</span><input id="acS" list="dlEqA" value="${esc(F.pessoa || '')}" autocapitalize="characters"></label>
+        <div id="acPesBox" style="${F.nivel === 'ADMIN' || F.nivel === 'OPERACIONAL' ? 'display:none' : ''}"><label>Nome na escala <span style="text-transform:none;font-weight:400">(como aparece na planilha; em branco = o nome acima)</span><input id="acS" list="dlEqA" value="${esc(F.pessoa || '')}" autocapitalize="characters"></label>
           <datalist id="dlEqA">${(D.equipe || []).map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
         <label>Celular (WhatsApp, para mandar o convite)<input id="acC" type="tel" inputmode="tel" value="${esc(F.celFmt || '')}" placeholder="(11) 99999-8888"></label>
         ${E ? `<label style="display:flex;gap:8px;align-items:center;text-transform:none;font-size:14px;color:var(--text)"><input id="acA" type="checkbox" ${E.ativo ? 'checked' : ''} style="width:auto;margin:0" ${E.email === D.emailPrincipal ? 'disabled' : ''}> Acesso ativo</label>` : ''}</div>
@@ -2218,7 +2218,7 @@ function admDraw() {
       <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn pri" id="acGo">💾 Salvar acesso</button>${E ? '<button class="btn" onclick="AC.edit=null;AC.convite=null;admDraw()">Cancelar</button>' : ''}</div>
       ${AC.convite ? `<div class="prow" style="flex-wrap:wrap;border-color:var(--accent)"><div class="g" style="flex-basis:100%"><b>Convite pronto</b><span class="muted" style="font-size:12px">Mande o endereço do app e o e-mail. No primeiro acesso a pessoa recebe um código e cria a senha.</span></div>
         <a class="btn pri" style="text-decoration:none;color:#fff" href="${esc(AC.convite.waLink)}" target="_blank" rel="noopener">📲 Enviar no WhatsApp</a><button class="btn" onclick="copiar(AC.convite.texto)">Copiar texto</button></div>` : ''}</div>
-    ${['ADMIN', 'COORDENADOR', 'TÉCNICO'].map(n => grupo(n).length ? `<div class="card"><h3 style="margin:0 0 4px;font-size:15px">${nivelTxt[n]}${n === 'ADMIN' ? 'es' : 'es'}</h3>${grupo(n).map(linha).join('')}</div>` : '').join('')}`;
+    ${['ADMIN', 'COORDENADOR', 'OPERACIONAL', 'TÉCNICO'].map(n => grupo(n).length ? `<div class="card"><h3 style="margin:0 0 4px;font-size:15px">${n === 'OPERACIONAL' ? nivelTxt[n] : nivelTxt[n] + 'es'}</h3>${grupo(n).map(linha).join('')}</div>` : '').join('')}`;
   } else if (AD.tab === 'coordg') {
     window.ACG = D.coordenadores || []; window.ACAD = D.cadastros || [];
     const stCad = c => c.status === 'PREENCHIDO' ? `<span style="font-size:12px;color:var(--accent)">✅ preenchido ${esc(c.preenchido)}${c.funcao ? ' · ' + esc(c.funcao) : ''}${c.completo ? ' · ' + esc(c.completo) : ''}</span>` : `<span style="font-size:12px;color:var(--amber)">⏳ aguardando preenchimento · enviado ${esc(c.convidado)}</span>`;
@@ -2326,7 +2326,7 @@ function admDraw() {
   }
   if (AD.tab === 'acessos') {
     const nv = document.getElementById('acL');
-    nv.onchange = () => { document.getElementById('acPermBox').style.display = document.getElementById('acSetBox').style.display = nv.value === 'COORDENADOR' ? '' : 'none'; document.getElementById('acPesBox').style.display = nv.value === 'ADMIN' ? 'none' : ''; };
+    nv.onchange = () => { document.getElementById('acPermBox').style.display = document.getElementById('acSetBox').style.display = nv.value === 'COORDENADOR' ? '' : 'none'; document.getElementById('acPesBox').style.display = nv.value === 'ADMIN' || nv.value === 'OPERACIONAL' ? 'none' : ''; };
     document.getElementById('acGo').onclick = async () => {
       const v = id => (document.getElementById(id) || {}).value || '';
       const at = document.getElementById('acA');
@@ -3748,6 +3748,119 @@ async function initPosto() {
   setInterval(() => { const a = document.activeElement; if (!document.hidden && !ocupado && !(a && /INPUT|TEXTAREA/.test(a.tagName))) recarregar(); }, 60000);
 }
 
+/* ==================== 🧭 COORDENAÇÃO DE POSTOS E KM (?o=) ==================== */
+const OPS = new URLSearchParams(location.search).get('o') || '';
+const OP = { d: null, mes: '', aba: 'postos', solF: 'abertas', dia: '', erro: '' };
+async function opsCarregar() {
+  try { OP.d = await apiGet({ f: 'ops', o: OPS, de: OP.mes + '-01' }); OP.erro = ''; }
+  catch (e) { OP.erro = e.message || String(e); }
+  opsDraw();
+}
+function opsMes(delta) {
+  const [y, m] = OP.mes.split('-').map(Number), d = new Date(y, m - 1 + delta, 1);
+  OP.mes = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); OP.dia = ''; OP.d = null; opsDraw(); opsCarregar();
+}
+async function opsSol(id, status) {
+  const x = OP.d.sols.find(s => s.id === id); if (!x) return;
+  let resp = null;
+  if (status === 'resp') { resp = prompt('Resposta para o coordenador do posto (ele vê no link dele):', x.resp || ''); if (resp == null) return; status = x.status === 'NOVA' ? 'EM ANDAMENTO' : x.status; }
+  try { const r = await apiPost(Object.assign({ acao: 'ops_sol', o: OPS, id, status }, resp != null ? { resposta: resp } : {})); avisar(r.msg); await opsCarregar(); }
+  catch (e) { avisar('⚠ ' + (e.message || e)); }
+}
+async function opsVeic(id, v) {
+  try { const r = await apiPost({ acao: 'ops_km_veic', o: OPS, id, veic: v }); const k = OP.d.km.find(x => x.id === id); if (k) k.veic = v; avisar(r.msg); opsDraw(); }
+  catch (e) { avisar('⚠ ' + (e.message || e)); opsCarregar(); }
+}
+function opsSolHtml(x) {
+  const cor = x.status === 'RESOLVIDA' ? 'var(--ok)' : x.status === 'EM ANDAMENTO' ? 'var(--accent)' : 'var(--amber)';
+  return `<div class="prow" style="align-items:flex-start;flex-wrap:wrap;${x.status === 'NOVA' ? 'border-color:var(--amber)' : ''}"><div class="g" style="flex:1 1 220px">
+      <b>${x.tipo === 'rel' ? '📝 Relatório' : '📦 Solicitação'} · ${esc(x.cat)}${x.urg ? ' <span class="chip" style="background:var(--red);color:#fff">URGENTE</span>' : ''}</b>
+      <span class="muted" style="font-size:12px;display:block">📍 ${esc(x.posto)} · ${esc(x.coord)} · ${esc(x.em)}</span>
+      <span style="font-size:14px;white-space:pre-wrap;display:block;margin-top:4px">${esc(x.txt)}</span>
+      ${x.resp ? `<span style="font-size:12px;white-space:pre-wrap;display:block;margin-top:4px">💬 <span style="font-weight:700">Resposta:</span> ${esc(x.resp)}</span>` : ''}
+      <span style="display:block;margin-top:4px;font-size:12px;font-weight:700;color:${cor}">● ${esc(x.status)}${x.atu ? ' <span class="muted" style="font-weight:400">· ' + esc(x.atu) + '</span>' : ''}</span></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      ${x.status === 'NOVA' ? `<button class="btn" style="padding:5px 9px;font-size:12px" onclick="opsSol('${esc(x.id)}','EM ANDAMENTO')">⏳ Em andamento</button>` : ''}
+      ${x.status !== 'RESOLVIDA' ? `<button class="btn" style="padding:5px 9px;font-size:12px" onclick="opsSol('${esc(x.id)}','RESOLVIDA')">✅ Resolvida</button>` : `<button class="btn" style="padding:5px 9px;font-size:12px" onclick="opsSol('${esc(x.id)}','EM ANDAMENTO')">↺ Reabrir</button>`}
+      <button class="btn" style="padding:5px 9px;font-size:12px" onclick="opsSol('${esc(x.id)}','resp')">💬 Responder</button></div></div>`;
+}
+function opsItensDia(iso) {
+  const D = OP.d;
+  return {
+    ext: D.eventos.filter(e => e.startIso <= iso && e.endIso >= iso),
+    int: D.evInt.filter(e => e.dia === iso),
+    sol: D.sols.filter(x => x.dia === iso),
+    km: D.km.filter(k => k.dia === iso)
+  };
+}
+function opsCalHtml() {
+  const D = OP.d, [y, m] = OP.mes.split('-').map(Number), ini = new Date(y, m - 1, 1), nDias = new Date(y, m, 0).getDate();
+  const cel = [];
+  for (let i = 0; i < ini.getDay(); i++) cel.push('<div></div>');
+  for (let d = 1; d <= nDias; d++) {
+    const iso = OP.mes + '-' + String(d).padStart(2, '0'), it = opsItensDia(iso);
+    const chip = (cor, t) => `<div style="font-size:10px;line-height:1.25;background:${cor};color:#fff;border-radius:4px;padding:1px 4px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t)}</div>`;
+    const larga = window.innerWidth >= 760;
+    const chips = (it.ext.length ? (larga ? it.ext.slice(0, 2).map(e => chip('#2f6fd6', e.nome)).join('') + (it.ext.length > 2 ? chip('#2f6fd6', '+' + (it.ext.length - 2)) : '') : chip('#2f6fd6', '🎪 ' + it.ext.length)) : '')
+      + (it.int.length ? (larga ? it.int.slice(0, 2).map(e => chip('#1f8f5c', '📍 ' + e.evento)).join('') + (it.int.length > 2 ? chip('#1f8f5c', '+' + (it.int.length - 2)) : '') : chip('#1f8f5c', '📍 ' + it.int.length)) : '')
+      + (it.sol.length ? chip('#c98a12', '⚠ ' + it.sol.length) : '')
+      + (it.km.length ? chip('#6b5bd6', '🚗 ' + it.km.reduce((a, k) => a + (k.km || 0), 0) + (larga ? ' km' : '')) : '');
+    cel.push(`<div onclick="OP.dia='${iso}';opsDraw();setTimeout(()=>{const x=document.getElementById('opDia');if(x)x.scrollIntoView({behavior:'smooth'})},50)" style="cursor:pointer;min-height:74px;border:1px solid ${OP.dia === iso ? 'var(--accent)' : 'var(--line)'};border-radius:8px;padding:3px;overflow:hidden;${iso === D.hoje ? 'background:rgba(255,255,255,.06)' : ''}"><div style="font-size:12px;font-weight:700;${iso === D.hoje ? 'color:var(--accent)' : ''}">${d}</div>${chips}</div>`);
+  }
+  const it = OP.dia ? opsItensDia(OP.dia) : null;
+  return `<div class="card"><div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px">${['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map(x => `<div class="muted" style="font-size:11px;text-align:center;font-weight:700">${x}</div>`).join('')}${cel.join('')}</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;font-size:12px"><span><b style="color:#2f6fd6">■</b> 🎪 Evento externo</span><span><b style="color:#1f8f5c">■</b> 📍 Evento interno (posto)</span><span><b style="color:#c98a12">■</b> ⚠ Relatório / solicitação</span><span><b style="color:#6b5bd6">■</b> 🚗 Km rodado</span></div></div>
+    ${it ? `<div class="card" id="opDia"><h3 style="margin:0 0 6px;font-size:15px">📅 ${esc(OP.dia.split('-').reverse().join('/'))}</h3>
+      ${it.ext.map(e => `<div class="prow"><div class="g"><b>🎪 ${esc(e.nome)}</b><span class="muted" style="font-size:12px;display:block">${e.os ? esc(e.os) + ' · ' : ''}${esc(e.local || '')} · ${esc(e.start)}${e.end && e.end !== e.start ? ' a ' + esc(e.end) : ''}${e.motoristas.length ? ' · motorista: ' + esc(e.motoristas.join(', ')) : ''}</span></div></div>`).join('')}
+      ${it.int.map(e => `<div class="prow"><div class="g"><b>📍 ${esc(e.evento)}</b><span class="muted" style="font-size:12px;display:block">${esc(e.posto)}${e.local ? ' · ' + esc(e.local) : ''} · ${esc(e.coord)}</span>${e.obs ? `<span style="font-size:13px;display:block">${esc(e.obs)}</span>` : ''}</div></div>`).join('')}
+      ${it.sol.map(opsSolHtml).join('')}
+      ${it.km.map(k => `<div class="prow"><div class="g"><b>🚗 ${esc(k.nome)} · ${k.km != null ? k.km + ' km' : 'em andamento'}</b><span class="muted" style="font-size:12px;display:block">${esc(k.evento)}${k.veic ? ' · ' + esc(k.veic.toLowerCase()) : ''}</span></div></div>`).join('')}
+      ${!it.ext.length && !it.int.length && !it.sol.length && !it.km.length ? '<div class="muted">Nada neste dia.</div>' : ''}</div>` : '<div class="muted" style="font-size:12px;text-align:center;margin-bottom:10px">Toque num dia para ver os detalhes.</div>'}`;
+}
+function opsPostosHtml() {
+  const D = OP.d, ab = D.sols.filter(x => x.status !== 'RESOLVIDA'), lista = OP.solF === 'todas' ? D.sols : ab;
+  return `<div class="card" style="border:2px solid ${ab.length ? 'var(--amber)' : 'var(--ok)'}"><h3 style="margin:0 0 4px;font-size:15px">${ab.length ? `⚠ Relatórios, solicitações e ocorrências · ${ab.length} em aberto` : '✅ Relatórios, solicitações e ocorrências · tudo em dia'}</h3>
+      <div class="tabs" style="margin-top:8px"><button class="btn ${OP.solF !== 'todas' ? 'on' : ''}" onclick="OP.solF='abertas';opsDraw()">Em aberto (${ab.length})</button><button class="btn ${OP.solF === 'todas' ? 'on' : ''}" onclick="OP.solF='todas';opsDraw()">Todas do mês (${D.sols.length})</button></div>
+      ${lista.length ? lista.map(opsSolHtml).join('') : '<div class="muted" style="font-size:13px">Nada por aqui.</div>'}</div>
+    <div class="card"><h3 style="margin:0 0 6px;font-size:15px">🗓 Eventos internos dos postos (${D.evInt.length})</h3>
+      ${D.evInt.length ? D.evInt.map(e => `<div class="prow"><div class="g"><b>${esc(e.diaBr)} · ${esc(e.evento)}</b><span class="muted" style="font-size:12px;display:block">📍 ${esc(e.posto)}${e.local ? ' · ' + esc(e.local) : ''} · ${esc(e.coord)}</span>${e.obs ? `<span style="font-size:13px;white-space:pre-wrap;display:block">${esc(e.obs)}</span>` : ''}</div></div>`).join('') : '<div class="muted" style="font-size:13px">Nenhum evento interno neste mês.</div>'}</div>
+    <div class="card"><h3 style="margin:0 0 6px;font-size:15px">📍 Postos de serviço (${D.postos.filter(p => p.ativo).length})</h3>
+      ${D.postos.filter(p => p.ativo).map(p => { const n = D.sols.filter(x => x.posto === p.posto && x.status !== 'RESOLVIDA').length; return `<div class="prow"><div class="g"><b>${esc(p.posto)}</b><span class="muted" style="font-size:12px;display:block">${esc(p.coord)} · ${esc(p.end)}</span></div><span style="font-size:13px;font-weight:700;color:${n ? 'var(--amber)' : 'var(--ok)'}">${n ? '⚠ ' + n : '✅'}</span></div>`; }).join('') || '<div class="muted">Nenhum posto cadastrado.</div>'}</div>`;
+}
+function opsKmHtml() {
+  const D = OP.d, km = D.km.filter(k => k.sit !== 'RECUSADO'), total = km.reduce((a, k) => a + (k.km || 0), 0);
+  const porV = {}; km.forEach(k => { const v = k.veic || 'NÃO INFORMADO'; porV[v] = (porV[v] || 0) + (k.km || 0); });
+  const fmt = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `<div class="card"><h3 style="margin:0 0 6px;font-size:15px">🚗 Quilometragem do mês · ${fmt(total)} km</h3>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${Object.keys(porV).map(v => `<span class="chip" style="font-size:12px">${esc(v.toLowerCase())}: <b>${fmt(porV[v])} km</b></span>`).join('') || '<span class="muted">Nenhum deslocamento.</span>'}</div></div>
+    <div class="card"><h3 style="margin:0 0 6px;font-size:15px">🎪 Eventos externos do mês (${D.eventos.length})</h3>
+      ${D.eventos.length ? D.eventos.map(e => `<div class="prow"><div class="g"><b>${esc(e.nome)}</b><span class="muted" style="font-size:12px;display:block">${e.os ? esc(e.os) + ' · ' : ''}${esc(e.local || '')} · ${esc(e.start)}${e.end && e.end !== e.start ? ' a ' + esc(e.end) : ''}</span>${e.motoristas.length ? `<span style="font-size:12px;display:block">🚗 Motorista: ${esc(e.motoristas.join(', '))}</span>` : ''}</div><div style="text-align:right;font-size:13px">${e.deslocamentos ? `<b>${fmt(e.km)} km</b><div class="muted" style="font-size:11px">${e.deslocamentos} deslocamento(s)</div>` : '<span class="muted">—</span>'}</div></div>`).join('') : '<div class="muted">Nenhum evento neste mês.</div>'}</div>
+    <div class="card"><h3 style="margin:0 0 6px;font-size:15px">🛣 Deslocamentos dos motoristas (${D.km.length})</h3>
+      ${D.km.length ? D.km.map(k => `<div class="prow" style="align-items:flex-start;flex-wrap:wrap"><div class="g" style="flex:1 1 220px"><b>${esc(k.diaBr)} · ${esc(k.nome)}</b><span class="muted" style="font-size:12px;display:block">${esc(k.evento)}${k.os ? ' · ' + esc(k.os) : ''}</span>
+          <span style="font-size:13px;display:block">${k.km != null ? `<b>${fmt(k.km)} km</b> (odômetro ${fmt(k.odoIn)} → ${fmt(k.odoOut)})` : 'saiu de casa · odômetro ' + fmt(k.odoIn)}${k.est ? ` <span class="muted">· previsto ~${String(k.est).replace('.', ',')} km</span>` : ''}</span>
+          <span style="font-size:12px;display:block;color:${k.sit === 'CONFERIDO' ? 'var(--ok)' : k.sit === 'RECUSADO' ? 'var(--red)' : 'var(--amber)'}">${esc(k.sit.toLowerCase())}</span>
+          ${k.cad ? `<span class="muted" style="font-size:11px;display:block">No cadastro: ${esc(k.cad)}</span>` : ''}</div>
+        <label class="frm" style="margin:0;min-width:170px">Veículo usado<select onchange="opsVeic('${esc(k.id)}',this.value)" style="margin-top:4px"><option value="">Não informado</option>${D.veicOpc.map(v => `<option value="${v}" ${k.veic === v ? 'selected' : ''}>${v.charAt(0) + v.slice(1).toLowerCase()}</option>`).join('')}</select></label></div>`).join('') : '<div class="muted">Nenhum deslocamento neste mês.</div>'}</div>`;
+}
+function opsDraw() {
+  const app = document.getElementById('app'), D = OP.d;
+  const [y, m] = OP.mes.split('-').map(Number), mesTxt0 = new Date(y, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }), mesTxt = mesTxt0.charAt(0).toUpperCase() + mesTxt0.slice(1);
+  const nAb = D ? D.sols.filter(x => x.status !== 'RESOLVIDA').length : 0;
+  const abas = [['postos', '📍 Postos' + (D ? (nAb ? ' ⚠ ' + nAb : ' ✅') : '')], ['cal', '🗓 Calendário'], ['km', '🚗 Eventos e km']];
+  app.innerHTML = `<header>${logoHtml()}<div><h1>Coordenação operacional</h1><div class="sub">Postos fixos · eventos · quilometragem${D ? ' · ' + esc(D.nome) : ''}</div></div></header>
+    <div class="card" style="display:flex;align-items:center;gap:8px;padding:8px 12px"><button class="btn" onclick="opsMes(-1)">◀</button><b style="flex:1;text-align:center">${esc(mesTxt)}</b><button class="btn" onclick="opsMes(1)">▶</button><button class="btn" onclick="opsCarregar()" title="Atualizar">↻</button></div>
+    <div class="tabs" style="flex-wrap:wrap">${abas.map(([k, l]) => `<button class="btn ${OP.aba === k ? 'on' : ''}" onclick="OP.aba='${k}';opsDraw()">${l}</button>`).join('')}</div>
+    ${OP.erro ? `<div class="card"><div class="msg-err">⚠ ${esc(OP.erro)}</div></div>` : !D ? '<div class="card muted">Carregando…</div>' : OP.aba === 'cal' ? opsCalHtml() : OP.aba === 'km' ? opsKmHtml() : opsPostosHtml()}
+    <div class="foot">Acesso da coordenação: postos fixos, eventos e quilometragem (sem horários da equipe).</div>`;
+}
+async function initOps() {
+  document.title = 'Coordenação operacional';
+  const h = new Date(); OP.mes = h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0');
+  opsDraw(); document.getElementById('load').style.display = 'none';
+  await opsCarregar();
+  setInterval(() => { const a = document.activeElement; if (!document.hidden && !(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) opsCarregar(); }, 120000);
+}
+
 /* ==================== INSTALAR NA TELA INICIAL ==================== */
 let installEvt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (S.ag) render(false); });
@@ -3886,6 +3999,9 @@ if (CADR) {
 } else if (POSTO) {
   aplicarTema();
   initPosto();
+} else if (OPS) {
+  aplicarTema();
+  initOps(); barraSessao();
 } else if (EV) {
   aplicarTema();
   initEvento();
