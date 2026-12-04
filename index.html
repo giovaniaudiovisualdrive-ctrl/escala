@@ -1487,6 +1487,80 @@ function kmaCsv() {
 /* ==================== 📍 POSTO FIXO (ADM) ==================== */
 const PFA = { d: null, carregando: false, erro: '', de: '', ate: '', ed: null, q: '', solF: 'abertas' };
 /** Sinal do posto fixo: ✅ tudo em dia · ⚠ N relatórios/solicitações em aberto. */
+/* ---------- 📎 Anexos (fotos e documentos) dos relatórios e solicitações dos postos fixos ---------- */
+const ANX = { cache: new Map(), fila: false, MAX: 8, MAX_MB: 10 };
+function anxTok(k) { return k === 'p' ? { p: POSTO } : k === 'o' ? { o: OPS } : { a: ADM }; }
+function anxKb(kb) { return kb >= 1024 ? (kb / 1024).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, kb) + ' KB'; }
+/* foto: reduz para no máx. 1600 px (JPEG) — fica leve para mandar pelo celular; se não der para ler, vai o arquivo como está */
+function anxLerDataUrl(f) { return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('Não consegui ler o arquivo ' + f.name + '.')); r.readAsDataURL(f); }); }
+function anxFoto(f) {
+  return new Promise(ok => { const img = new Image(); img.onload = () => { const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(img.src); ok(c.toDataURL('image/jpeg', .8)); };
+    img.onerror = () => { URL.revokeObjectURL(img.src); ok(null); }; img.src = URL.createObjectURL(f); });
+}
+async function anxLer(files) {
+  const out = [];
+  for (const f of [...(files || [])]) {
+    if (/^image\//.test(f.type) && !/svg/.test(f.type)) {
+      const d = await anxFoto(f);
+      if (d) { out.push({ nome: f.name.replace(/\.[^.]+$/, '') + '.jpg', mime: 'image/jpeg', data: d, foto: true, leg: '', kb: Math.round(d.length * .75 / 1024) }); continue; }
+    }
+    if (f.size > ANX.MAX_MB * 1048576) throw new Error('O arquivo "' + f.name + '" passa de ' + ANX.MAX_MB + ' MB.');
+    const d = await anxLerDataUrl(f);
+    out.push({ nome: f.name, mime: f.type || 'application/octet-stream', data: d, foto: /^image\//.test(f.type), leg: '', kb: Math.round(f.size / 1024) });
+  }
+  return out;
+}
+/* mostra os anexos de um envio: fotos em miniatura (carregam sozinhas) e documentos como botão; k = 'p' (posto), 'a' (ADM) ou 'o' (coordenação) */
+function anxHtml(x, k) {
+  const l = x.anexos || []; if (!l.length) return '';
+  const fotos = l.filter(a => a.foto), docs = l.filter(a => !a.foto);
+  return `<div style="margin-top:6px">${fotos.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap">${fotos.map(a => `<button type="button" onclick="anxAbrir('${esc(x.id)}','${esc(a.id)}','${k}')" style="all:unset;cursor:pointer;width:96px">
+        <img data-anx="${esc(x.id)}|${esc(a.id)}|${k}" alt="foto" style="width:96px;height:96px;object-fit:cover;border-radius:8px;background:var(--panel2);border:1px solid var(--line);display:block">
+        ${a.leg ? `<span style="display:block;font-size:11px;line-height:1.25;margin-top:3px;max-height:2.6em;overflow:hidden">${esc(a.leg)}</span>` : ''}</button>`).join('')}</div>` : ''}
+    ${docs.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${docs.map(a => `<button type="button" class="btn" style="padding:5px 9px;font-size:12px" onclick="anxAbrir('${esc(x.id)}','${esc(a.id)}','${k}')" title="${esc(a.leg || '')}">📄 ${esc(a.nome)} <span class="muted">· ${anxKb(a.kb)}</span></button>`).join('')}</div>
+      ${docs.filter(a => a.leg).map(a => `<span class="muted" style="font-size:11px;display:block">📄 ${esc(a.nome)}: ${esc(a.leg)}</span>`).join('')}` : ''}</div>`;
+}
+async function anxBuscar(sol, id, k) {
+  const ck = sol + '|' + id; if (ANX.cache.has(ck)) return ANX.cache.get(ck);
+  const d = await apiGet(Object.assign({ f: 'pfanexo', sol, id }, anxTok(k))); ANX.cache.set(ck, d); return d;
+}
+/* miniaturas: carrega uma de cada vez depois de desenhar a tela */
+async function anxMiniaturas() {
+  if (ANX.fila) return; ANX.fila = true;
+  try {
+    for (let i = 0; i < 40; i++) {
+      const img = [...document.querySelectorAll('img[data-anx]')].find(x => !x.dataset.ok); if (!img) break;
+      img.dataset.ok = '1'; const [sol, id, k] = img.dataset.anx.split('|');
+      try { const d = await anxBuscar(sol, id, k); document.querySelectorAll(`img[data-anx="${CSS.escape(img.dataset.anx)}"]`).forEach(e => { e.src = d.data; e.dataset.ok = '1'; }); } catch (e) { img.alt = '⚠'; }
+    }
+  } finally { ANX.fila = false; }
+}
+try { new MutationObserver(() => { if (!ANX.fila && document.querySelector('img[data-anx]:not([data-ok])')) setTimeout(anxMiniaturas, 30); }).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) { /* sem observer */ }
+function anxBaixar(d) {
+  const b = d.data.split(','), bin = atob(b[1]), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const url = URL.createObjectURL(new Blob([u8], { type: d.mime || 'application/octet-stream' })), a = document.createElement('a');
+  a.href = url; a.download = d.nome || 'anexo'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+async function anxAbrir(sol, id, k) {
+  let ov = document.getElementById('anxOv'); if (!ov) { ov = document.createElement('div'); ov.id = 'anxOv'; document.body.appendChild(ov); }
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:14px;gap:10px';
+  ov.onclick = e => { if (e.target === ov) ov.remove(); };
+  ov.innerHTML = '<div style="color:#fff">Abrindo…</div>';
+  try {
+    const d = await anxBuscar(sol, id, k);
+    if (d.foto) {
+      ov.innerHTML = `<img src="${d.data}" style="max-width:100%;max-height:78vh;border-radius:8px;object-fit:contain">
+        ${d.leg ? `<div style="color:#fff;font-size:14px;max-width:640px;text-align:center;white-space:pre-wrap">${esc(d.leg)}</div>` : ''}
+        <div style="display:flex;gap:8px"><button class="btn" id="anxBx">⬇ Baixar</button><button class="btn pri" onclick="document.getElementById('anxOv').remove()">Fechar</button></div>`;
+      document.getElementById('anxBx').onclick = () => anxBaixar(d);
+    } else {
+      ov.innerHTML = `<div style="color:#fff;font-size:15px;text-align:center">📄 ${esc(d.nome)}${d.leg ? `<div style="font-size:13px;opacity:.85;margin-top:6px;white-space:pre-wrap">${esc(d.leg)}</div>` : ''}</div>
+        <div style="display:flex;gap:8px"><button class="btn pri" id="anxBx">⬇ Baixar / abrir</button><button class="btn" onclick="document.getElementById('anxOv').remove()">Fechar</button></div>`;
+      document.getElementById('anxBx').onclick = () => anxBaixar(d);
+    }
+  } catch (e) { ov.innerHTML = `<div style="color:#fff">⚠ ${esc(e.message || e)}</div><button class="btn" onclick="document.getElementById('anxOv').remove()">Fechar</button>`; }
+}
 function pfPendAtual() { return (PFA.d && PFA.d.pend) || (AD.d && AD.d.pfPend) || null; }
 function pfSinal() { const p = pfPendAtual(); return !p ? '' : p.abertas ? ` ⚠ ${p.abertas}` : ' ✅'; }
 function pfaSol(id, status) {
@@ -1500,7 +1574,7 @@ function pfaSolHtml(x) {
   return `<div class="prow" style="align-items:flex-start;${x.status === 'NOVA' ? 'border-color:var(--amber)' : ''}"><div class="g">
       <b>${x.tipo === 'rel' ? '📝 Relatório' : '📦 Solicitação'} · ${esc(x.cat)}${x.urg ? ' <span class="chip" style="background:var(--red);color:#fff">URGENTE</span>' : ''}</b>
       <span class="muted" style="font-size:12px;display:block">${esc(x.posto)} · ${esc(x.coord)} · ${esc(x.em)}</span>
-      <span style="font-size:14px;white-space:pre-wrap;display:block;margin-top:4px">${esc(x.txt)}</span>
+      <span style="font-size:14px;white-space:pre-wrap;display:block;margin-top:4px">${esc(x.txt)}</span>${anxHtml(x, typeof OPS !== 'undefined' && OPS ? 'o' : 'a')}
       ${x.resp ? `<span style="font-size:12px;white-space:pre-wrap;display:block;margin-top:4px">💬 <span style="font-weight:700">Resposta:</span> ${esc(x.resp)}</span>` : ''}
       <span style="display:block;margin-top:4px;font-size:12px;font-weight:700;color:${cor}">● ${esc(x.status)}${x.atu ? ' <span class="muted" style="font-weight:400">· ' + esc(x.atu) + '</span>' : ''}</span></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:210px">
@@ -3756,7 +3830,7 @@ async function initPosto() {
   document.title = 'Posto fixo';
   lsSet('bt_posto', POSTO);
   const app = document.getElementById('app');
-  let D = null, msg = '', ocupado = false, aba = 'ponto';
+  let D = null, msg = '', ocupado = false, aba = 'ponto', anx = [];
   const carregar = async () => { D = await apiGet({ f: 'posto', p: POSTO }); };
   const solForm = tipo => {
     const cats = tipo === 'rel' ? D.catRel : D.catSol, v = id => (document.getElementById(id) || {}).value || '';
@@ -3768,12 +3842,26 @@ async function initPosto() {
         <div class="muted" style="font-size:12px">${tipo === 'rel' ? 'Avise a administração sobre qualquer ocorrência: algo quebrado, problema no posto, aviso importante, reclamação ou o relatório do dia.' : 'Peça o que o posto precisa (fora equipamento de evento): produto de limpeza, ferramenta, material, uniforme, manutenção ou reparo, limpeza, arquivo/documento…'}</div>
         <label>${tipo === 'rel' ? 'Tipo do relatório' : 'O que é'}<select id="pfsC"><option value="">Escolha…</option>${cats.map(c => `<option ${c === cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
         <label>${tipo === 'rel' ? 'O que aconteceu' : 'Descreva o pedido'}<textarea id="pfsT" rows="4" maxlength="2000" placeholder="${tipo === 'rel' ? 'Ex.: A caixa de som do Auditório 2 parou de funcionar hoje às 10h.' : 'Ex.: Falta detergente e álcool 70% — 2 frascos de cada.'}">${esc(txt)}</textarea></label>
-        <label style="display:flex;gap:8px;align-items:center;text-transform:none;font-size:14px;color:var(--text)"><input type="checkbox" id="pfsU" style="width:auto;margin:0" ${urg ? 'checked' : ''}> 🚨 É urgente</label>
+        <div style="margin-top:12px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)">📎 Fotos e documentos <span style="font-weight:400;text-transform:none">(opcional)</span></div>
+        <div class="muted" style="font-size:12px">${tipo === 'rel' ? 'Tire foto do problema e explique embaixo de cada foto. Também dá para anexar arquivo (PDF, planilha, documento).' : 'Mande foto do que precisa (ex.: a peça, o produto, o local) e explique embaixo. Também dá para anexar arquivo.'}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+          <button type="button" class="btn" onclick="document.getElementById('pfaxCam').click()" ${ocupado || anx.length >= ANX.MAX ? 'disabled' : ''}>📷 Tirar foto</button>
+          <button type="button" class="btn" onclick="document.getElementById('pfaxGal').click()" ${ocupado || anx.length >= ANX.MAX ? 'disabled' : ''}>🖼 Foto da galeria</button>
+          <button type="button" class="btn" onclick="document.getElementById('pfaxDoc').click()" ${ocupado || anx.length >= ANX.MAX ? 'disabled' : ''}>📎 Arquivo</button></div>
+        <input type="file" id="pfaxCam" accept="image/*" capture="environment" style="display:none" onchange="pfAnxAdd(this)">
+        <input type="file" id="pfaxGal" accept="image/*" multiple style="display:none" onchange="pfAnxAdd(this)">
+        <input type="file" id="pfaxDoc" multiple style="display:none" onchange="pfAnxAdd(this)">
+        ${anx.map((a, i) => `<div style="display:flex;gap:10px;align-items:flex-start;margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:10px">
+            ${a.foto ? `<img src="${a.data}" style="width:72px;height:72px;object-fit:cover;border-radius:8px;flex:0 0 auto">` : `<div style="width:72px;height:72px;border-radius:8px;background:var(--panel2);display:flex;align-items:center;justify-content:center;font-size:30px;flex:0 0 auto">📄</div>`}
+            <div style="flex:1;min-width:0"><div style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.nome)} <span class="muted">· ${anxKb(a.kb)}</span></div>
+              <textarea rows="2" maxlength="500" placeholder="${a.foto ? 'Explique a foto (o que é, onde fica)…' : 'Explicação do arquivo (opcional)…'}" oninput="pfAnxLeg(${i},this.value)" style="margin-top:4px">${esc(a.leg)}</textarea></div>
+            <button type="button" class="btn" style="padding:4px 8px;font-size:12px" onclick="pfAnxDel(${i})" title="Tirar">✕</button></div>`).join('')}
+        <label style="display:flex;gap:8px;align-items:center;text-transform:none;font-size:14px;color:var(--text);margin-top:10px"><input type="checkbox" id="pfsU" style="width:auto;margin:0" ${urg ? 'checked' : ''}> 🚨 É urgente</label>
         <button class="btn pri big" style="width:100%;justify-content:center;margin-top:10px" onclick="pfSol('${tipo}')" ${ocupado ? 'disabled' : ''}>${tipo === 'rel' ? '📨 Enviar relatório' : '📨 Enviar solicitação'}</button>
         <div id="pfsMsg" style="margin-top:8px">${msg}</div></div>
       <div class="card"><h3 style="margin:0 0 6px;font-size:15px">${tipo === 'rel' ? '🗂 Meus relatórios' : '🗂 Minhas solicitações'}</h3>
         ${lista.length ? lista.map(x => `<div class="prow" style="align-items:flex-start"><div class="g"><b>${esc(x.cat)}${x.urg ? ' <span class="chip" style="background:var(--red);color:#fff">URGENTE</span>' : ''}</b><span class="muted" style="font-size:12px;display:block">${esc(x.em)}</span>
-            <span style="font-size:13px;white-space:pre-wrap;display:block;margin-top:4px">${esc(x.txt)}</span>
+            <span style="font-size:13px;white-space:pre-wrap;display:block;margin-top:4px">${esc(x.txt)}</span>${anxHtml(x, 'p')}
             ${x.resp ? `<span style="font-size:13px;white-space:pre-wrap;display:block;margin-top:4px">💬 <span style="font-weight:700">Administração:</span> ${esc(x.resp)}</span>` : ''}
             <span style="display:block;margin-top:4px;font-size:12px;font-weight:700;color:${cor(x.status)}">${stTxt(x.status)}</span></div>
             ${x.status === 'NOVA' ? `<button class="btn" style="padding:4px 8px;font-size:12px" onclick="pfSolDel('${esc(x.id)}')">🗑</button>` : ''}</div>`).join('') : '<div class="muted" style="font-size:13px">Nada enviado ainda.</div>'}</div>`;
@@ -3787,7 +3875,7 @@ async function initPosto() {
     const topo = `<header>${logoHtml()}<div><h1>${esc(D.posto)}</h1><div class="sub">Posto fixo · ${esc(D.coord)}</div></div></header>
       ${faixaTema()}
       <div class="tabs" style="flex-wrap:wrap">${abas.map(([k, l]) => `<button class="btn ${aba === k ? 'on' : ''}" onclick="pfAba('${k}')">${l}</button>`).join('')}</div>`;
-    if (aba !== 'ponto') { app.innerHTML = topo + solForm(aba) + '<div class="foot">Este link é só seu: não compartilhe.</div>'; return; }
+    if (aba !== 'ponto') { app.innerHTML = topo + solForm(aba) + '<div class="foot">Este link é só seu: não compartilhe.</div>'; anxMiniaturas(); return; }
     app.innerHTML = `${topo}
       <div class="card" style="border:2px solid var(--amber);background:rgba(245,184,61,.08)">
         <h3 style="margin:0 0 6px;font-size:15px;color:var(--amber)">⚠ Atenção</h3>
@@ -3840,16 +3928,27 @@ async function initPosto() {
     try { const r = await apiPost({ acao: 'posto_evento', p: POSTO, dia: v('pfeD'), evento: v('pfeE'), local: v('pfeL'), obs: v('pfeO') }); avisar(r.msg); await recarregar(); }
     catch (e) { avisar('⚠ ' + (e.message || e)); }
   };
-  window.pfAba = k => { aba = k; msg = ''; draw(); window.scrollTo(0, 0); };
+  window.pfAba = k => { if (k !== aba) anx = []; aba = k; msg = ''; draw(); window.scrollTo(0, 0); };
+  window.pfAnxAdd = async inp => {
+    const fs = [...(inp.files || [])]; inp.value = ''; if (!fs.length) return;
+    if (anx.length + fs.length > ANX.MAX) { msg = `<div class="msg-err">No máximo ${ANX.MAX} anexos por envio.</div>`; draw(); return; }
+    try { msg = '<div class="muted">Preparando…</div>'; draw(); anx = anx.concat(await anxLer(fs)); msg = ''; }
+    catch (e) { msg = `<div class="msg-err">${esc(e.message || e)}</div>`; }
+    draw();
+  };
+  window.pfAnxLeg = (i, t) => { if (anx[i]) anx[i].leg = t; };
+  window.pfAnxDel = i => { anx.splice(i, 1); draw(); };
   window.pfSol = async tipo => {
     if (ocupado) return;
     const v = id => (document.getElementById(id) || {}).value || '';
     if (!v('pfsC')) { msg = '<div class="msg-err">Escolha o tipo.</div>'; draw(); return; }
     if (v('pfsT').trim().length < 5) { msg = '<div class="msg-err">Descreva com um pouco mais de detalhe.</div>'; draw(); return; }
-    ocupado = true; msg = '<div class="muted">Enviando…</div>'; draw();
+    if (anx.reduce((t, a) => t + a.kb, 0) > 25 * 1024) { msg = '<div class="msg-err">Os anexos somam mais de 25 MB. Mande em duas vezes.</div>'; draw(); return; }
+    ocupado = true; msg = `<div class="muted">Enviando${anx.length ? ' com ' + anx.length + ' anexo(s)… pode levar alguns segundos' : '…'}</div>`; draw();
     try {
-      const r = await apiPost({ acao: 'posto_sol', p: POSTO, tipo, cat: v('pfsC'), texto: v('pfsT'), urg: !!(document.getElementById('pfsU') || {}).checked });
-      ocupado = false; await carregar(); msg = `<div class="msg-ok">${esc(r.msg || 'Enviado.')}</div>`;
+      const r = await apiPost({ acao: 'posto_sol', p: POSTO, tipo, cat: v('pfsC'), texto: v('pfsT'), urg: !!(document.getElementById('pfsU') || {}).checked,
+        anexos: anx.map(a => ({ nome: a.nome, data: a.data, leg: a.leg })) });
+      anx = []; ocupado = false; await carregar(); msg = `<div class="msg-ok">${esc(r.msg || 'Enviado.')}</div>`;
       draw(); ['pfsC', 'pfsT'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; }); const u = document.getElementById('pfsU'); if (u) u.checked = false;
     } catch (e) { ocupado = false; msg = `<div class="msg-err">${esc(e.message || e)}</div>`; draw(); }
   };
@@ -3889,7 +3988,7 @@ function opsSolHtml(x) {
   return `<div class="prow" style="align-items:flex-start;flex-wrap:wrap;${x.status === 'NOVA' ? 'border-color:var(--amber)' : ''}"><div class="g" style="flex:1 1 220px">
       <b>${x.tipo === 'rel' ? '📝 Relatório' : '📦 Solicitação'} · ${esc(x.cat)}${x.urg ? ' <span class="chip" style="background:var(--red);color:#fff">URGENTE</span>' : ''}</b>
       <span class="muted" style="font-size:12px;display:block">📍 ${esc(x.posto)} · ${esc(x.coord)} · ${esc(x.em)}</span>
-      <span style="font-size:14px;white-space:pre-wrap;display:block;margin-top:4px">${esc(x.txt)}</span>
+      <span style="font-size:14px;white-space:pre-wrap;display:block;margin-top:4px">${esc(x.txt)}</span>${anxHtml(x, typeof OPS !== 'undefined' && OPS ? 'o' : 'a')}
       ${x.resp ? `<span style="font-size:12px;white-space:pre-wrap;display:block;margin-top:4px">💬 <span style="font-weight:700">Resposta:</span> ${esc(x.resp)}</span>` : ''}
       <span style="display:block;margin-top:4px;font-size:12px;font-weight:700;color:${cor}">● ${esc(x.status)}${x.atu ? ' <span class="muted" style="font-weight:400">· ' + esc(x.atu) + '</span>' : ''}</span></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
