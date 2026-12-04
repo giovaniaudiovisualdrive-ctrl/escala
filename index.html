@@ -1455,10 +1455,33 @@ function kmaCsv() {
   document.body.appendChild(a); a.click(); a.remove();
 }
 /* ==================== 📍 POSTO FIXO (ADM) ==================== */
-const PFA = { d: null, carregando: false, erro: '', de: '', ate: '', ed: null, q: '' };
+const PFA = { d: null, carregando: false, erro: '', de: '', ate: '', ed: null, q: '', solF: 'abertas' };
+/** Sinal do posto fixo: ✅ tudo em dia · ⚠ N relatórios/solicitações em aberto. */
+function pfPendAtual() { return (PFA.d && PFA.d.pend) || (AD.d && AD.d.pfPend) || null; }
+function pfSinal() { const p = pfPendAtual(); return !p ? '' : p.abertas ? ` ⚠ ${p.abertas}` : ' ✅'; }
+function pfaSol(id, status) {
+  const x = (PFA.d.sols || []).find(s => s.id === id); if (!x) return;
+  let resp = null;
+  if (status === 'resp') { resp = prompt('Resposta para o coordenador (ele vê no link dele):', x.resp || ''); if (resp == null) return; status = x.status === 'NOVA' ? 'EM ANDAMENTO' : x.status; }
+  pfaPost(Object.assign({ acao: 'adm_pf_sol', id, status }, resp != null ? { resposta: resp } : {}));
+}
+function pfaSolHtml(x) {
+  const cor = x.status === 'RESOLVIDA' ? 'var(--ok)' : x.status === 'EM ANDAMENTO' ? 'var(--accent)' : 'var(--amber)';
+  return `<div class="prow" style="align-items:flex-start;${x.status === 'NOVA' ? 'border-color:var(--amber)' : ''}"><div class="g">
+      <b>${x.tipo === 'rel' ? '📝 Relatório' : '📦 Solicitação'} · ${esc(x.cat)}${x.urg ? ' <span class="chip" style="background:var(--red);color:#fff">URGENTE</span>' : ''}</b>
+      <span class="muted" style="font-size:12px;display:block">${esc(x.posto)} · ${esc(x.coord)} · ${esc(x.em)}</span>
+      <span style="font-size:14px;white-space:pre-wrap;display:block;margin-top:4px">${esc(x.txt)}</span>
+      ${x.resp ? `<span style="font-size:12px;white-space:pre-wrap;display:block;margin-top:4px">💬 <span style="font-weight:700">Resposta:</span> ${esc(x.resp)}</span>` : ''}
+      <span style="display:block;margin-top:4px;font-size:12px;font-weight:700;color:${cor}">● ${esc(x.status)}${x.atu ? ' <span class="muted" style="font-weight:400">· ' + esc(x.atu) + '</span>' : ''}</span></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:210px">
+      ${x.status !== 'EM ANDAMENTO' && x.status !== 'RESOLVIDA' ? `<button class="btn" style="padding:4px 8px;font-size:12px" onclick="pfaSol('${esc(x.id)}','EM ANDAMENTO')">⏳ Em andamento</button>` : ''}
+      ${x.status !== 'RESOLVIDA' ? `<button class="btn" style="padding:4px 8px;font-size:12px" onclick="pfaSol('${esc(x.id)}','RESOLVIDA')">✅ Resolvida</button>` : `<button class="btn" style="padding:4px 8px;font-size:12px" onclick="pfaSol('${esc(x.id)}','EM ANDAMENTO')">↺ Reabrir</button>`}
+      <button class="btn" style="padding:4px 8px;font-size:12px" onclick="pfaSol('${esc(x.id)}','resp')">💬 Responder</button>
+      <button class="btn" style="padding:4px 8px;font-size:12px" onclick="if(confirm('Apagar? Não dá para desfazer.'))pfaPost({acao:'adm_pf_sol_excluir',id:'${esc(x.id)}'})">🗑</button></div></div>`;
+}
 async function pfaCarregar() {
   PFA.carregando = true; PFA.erro = '';
-  try { const p = { f: 'postoadm', a: ADM }; if (PFA.de) p.de = PFA.de; if (PFA.ate) p.ate = PFA.ate; PFA.d = await apiGet(p); }
+  try { const p = { f: 'postoadm', a: ADM }; if (PFA.de) p.de = PFA.de; if (PFA.ate) p.ate = PFA.ate; PFA.d = await apiGet(p); if (AD.d && PFA.d.pend) AD.d.pfPend = PFA.d.pend; }
   catch (e) { PFA.erro = e.message || String(e); PFA.d = null; }
   PFA.carregando = false; if (AD.tab === 'posto') admDraw();
 }
@@ -1492,7 +1515,14 @@ function pfaHtml() {
   const hh = h => (Math.round(h * 100) / 100).toString().replace('.', ',') + ' h';
   const dist = d => d == null ? '' : `<span style="font-size:11px;color:${d > 300 ? 'var(--red)' : 'var(--muted)'}">📍${d} m</span>`;
   return `<div class="card"><h3 style="margin:0 0 6px;font-size:15px">📍 Posto fixo</h3>
-      <div class="muted" style="font-size:12px">Cada coordenador de posto fixo tem um link próprio (sem QR Code). Ele registra a <b>entrada</b> e a <b>saída</b> só no local do posto — a localização do celular é conferida pelo endereço e raio cadastrados — e na saída escreve o que foi feito. Também lança os eventos internos do posto.</div></div>
+      <div class="muted" style="font-size:12px">Cada coordenador de posto fixo tem um link próprio (sem QR Code). Ele registra a <b>entrada</b> e a <b>saída</b> só no local do posto — a localização do celular é conferida pelo endereço e raio cadastrados — e na saída escreve o que foi feito. Também lança os eventos internos do posto e envia <b>relatórios</b> (ocorrência, quebra, aviso, reclamação) e <b>solicitações</b> (limpeza, ferramenta, uniforme, manutenção…).</div></div>
+    ${(() => {
+      const S = D.sols || [], ab = S.filter(x => x.status !== 'RESOLVIDA'), lista = PFA.solF === 'todas' ? S : ab, nv = ab.filter(x => x.status === 'NOVA').length;
+      return `<div class="card" style="border:2px solid ${ab.length ? 'var(--amber)' : 'var(--ok)'}">
+        <h3 style="margin:0 0 4px;font-size:15px">${ab.length ? `⚠ Relatórios e solicitações · ${ab.length} em aberto${nv ? ` (${nv} nova${nv > 1 ? 's' : ''})` : ''}` : '✅ Relatórios e solicitações · tudo em dia'}</h3>
+        <div class="tabs" style="margin-top:8px"><button class="btn ${PFA.solF !== 'todas' ? 'on' : ''}" onclick="PFA.solF='abertas';admDraw()">Em aberto (${ab.length})</button><button class="btn ${PFA.solF === 'todas' ? 'on' : ''}" onclick="PFA.solF='todas';admDraw()">Todas do período (${S.length})</button></div>
+        ${lista.length ? lista.map(pfaSolHtml).join('') : `<div class="muted" style="font-size:13px">${PFA.solF === 'todas' ? 'Nada enviado no período.' : 'Nenhum relatório ou solicitação pendente.'}</div>`}</div>`;
+    })()}
     <div class="card"><h3 style="margin:0 0 8px;font-size:15px">${e ? (e.id ? '✏ Editar posto' : '➕ Novo posto') : 'Postos e coordenadores'}</h3>
       ${e ? `<div class="frm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">
           <label>Posto (nome)<input id="pfaP" value="${esc(e.posto || '')}" placeholder="Ex.: Hospital Central"></label>
@@ -2070,7 +2100,7 @@ function admDraw() {
   const D = AD.d, app = document.getElementById('app');
   const nChat = AD.chat ? AD.chat.naoLidas : 0;
   const nCont = (D.contestacoes || []).filter(c => c.status === 'ABERTA' || c.status === 'EM ANÁLISE').length;
-  const tabs = [['reg', 'Registros'], ['links', 'Links de check-in'], ['chat', '💬 Atendimento' + (nChat ? ` (${nChat})` : '')], ['grade', '🗓 Grade do mês'], ['escala', 'Escala'], ['coordg', '🧾 Cadastro'], ['acessos', '🔐 Acessos'], ['cont', '💰 Contestações' + (nCont ? ` (${nCont})` : '')], ['km', '🚗 Km' + (KMA.d && KMA.d.pend ? ` (${KMA.d.pend})` : '')], ['posto', '📍 Posto fixo'], ['conv', '📣 Convocação'], ['fech', '🧾 Fechamento'], ['exc', '🗑 Exclusões'], ['hist', '🕘 Histórico'], ['regra', '⚙ Configurações']];
+  const tabs = [['reg', 'Registros'], ['links', 'Links de check-in'], ['chat', '💬 Atendimento' + (nChat ? ` (${nChat})` : '')], ['grade', '🗓 Grade do mês'], ['escala', 'Escala'], ['coordg', '🧾 Cadastro'], ['acessos', '🔐 Acessos'], ['cont', '💰 Contestações' + (nCont ? ` (${nCont})` : '')], ['km', '🚗 Km' + (KMA.d && KMA.d.pend ? ` (${KMA.d.pend})` : '')], ['posto', '📍 Posto fixo' + pfSinal()], ['conv', '📣 Convocação'], ['fech', '🧾 Fechamento'], ['exc', '🗑 Exclusões'], ['hist', '🕘 Histórico'], ['regra', '⚙ Configurações']];
   let body = '';
   if (AD.tab === 'chat') {
     const C = AD.chat || { conversas: [], msgs: [], ativo: true };
@@ -2287,7 +2317,7 @@ function admDraw() {
   app.innerHTML = `<header>${logoHtml()}<div><h1>Administração de horários</h1><div class="sub">${esc(D.email)} · diária ${D.cfg.base} h · adicionais até ${fmtH(D.cfg.limite)}${D.cfg.exigirLocal ? ' · localização obrigatória' : ''}</div></div><a class="btn" href="${esc(admPainelLink(D))}" style="margin-left:auto;padding:8px 12px;font-size:13px;text-decoration:none;color:inherit;white-space:nowrap" title="Voltar ao painel principal (Controle)">🏠 Painel</a></header>
     ${AD.velho ? '<div id="admVelho" class="muted" style="font-size:12px;margin:0 0 10px">⟳ Atualizando com os dados mais novos…</div>' : ''}
     ${nCont && AD.tab !== 'cont' ? `<div class="card" style="border-color:var(--amber);cursor:pointer;padding:12px 16px" onclick="AD.tab='cont';admDraw()"><b>💰 ${nCont} ${nCont > 1 ? 'contestações' : 'contestação'} de diárias aguardando resposta</b> <span class="muted" style="font-size:12px">· toque para ver</span></div>` : ''}
-    <div class="tabs" style="flex-wrap:wrap">${tabs.map(([k, l]) => `<button class="btn ${AD.tab === k ? 'on' : ''}" onclick="AD.tab='${k}';${k === 'conv' ? 'CVS.d=null;' : ''}admDraw()">${l}</button>`).join('')}</div>${body}
+    <div class="tabs" style="flex-wrap:wrap">${tabs.map(([k, l]) => `<button class="btn ${AD.tab === k ? 'on' : ''}" onclick="AD.tab='${k}';${k === 'conv' ? 'CVS.d=null;' : ''}admDraw()">${l}</button>`).join('')}</div>${(() => { const pp = pfPendAtual(); return pp && pp.abertas && AD.tab !== 'posto' ? `<div class="card" style="border:2px solid var(--amber);cursor:pointer;display:flex;align-items:center;gap:10px;padding:10px 14px" onclick="AD.tab='posto';admDraw()"><span style="font-size:22px">⚠</span><div style="flex:1"><b>📍 Posto fixo: ${pp.abertas} relatório(s)/solicitação(ões) em aberto${pp.novas ? ' · ' + pp.novas + ' nova(s)' : ''}</b><div class="muted" style="font-size:12px">Toque para ver a demanda (quebra, limpeza, ferramenta, uniforme…).</div></div><span class="btn">Ver</span></div>` : ''; })()}${body}
     <div class="foot">Acesso só aos horários. Para mudar a escala, fale com a coordenação.</div>`;
   if (AD.tab === 'grade') gradeIniciar('adm');
   if (AD.tab === 'reg') {
@@ -3613,14 +3643,39 @@ async function initPosto() {
   document.title = 'Posto fixo';
   lsSet('bt_posto', POSTO);
   const app = document.getElementById('app');
-  let D = null, msg = '', ocupado = false;
+  let D = null, msg = '', ocupado = false, aba = 'ponto';
   const carregar = async () => { D = await apiGet({ f: 'posto', p: POSTO }); };
+  const solForm = tipo => {
+    const cats = tipo === 'rel' ? D.catRel : D.catSol, v = id => (document.getElementById(id) || {}).value || '';
+    const cat = v('pfsC'), txt = v('pfsT'), urg = (document.getElementById('pfsU') || {}).checked;
+    const lista = (D.sols || []).filter(x => x.tipo === tipo);
+    const cor = st => st === 'RESOLVIDA' ? 'var(--ok)' : st === 'EM ANDAMENTO' ? 'var(--accent)' : 'var(--amber)';
+    const stTxt = st => st === 'RESOLVIDA' ? '✅ Resolvida' : st === 'EM ANDAMENTO' ? '⏳ Em andamento' : '📨 Enviada — aguardando a administração';
+    return `<div class="card frm"><h3 style="margin:0 0 4px;font-size:15px">${tipo === 'rel' ? '📝 Enviar relatório' : '📦 Fazer uma solicitação'}</h3>
+        <div class="muted" style="font-size:12px">${tipo === 'rel' ? 'Avise a administração sobre qualquer ocorrência: algo quebrado, problema no posto, aviso importante, reclamação ou o relatório do dia.' : 'Peça o que o posto precisa (fora equipamento de evento): produto de limpeza, ferramenta, material, uniforme, manutenção ou reparo, limpeza, arquivo/documento…'}</div>
+        <label>${tipo === 'rel' ? 'Tipo do relatório' : 'O que é'}<select id="pfsC"><option value="">Escolha…</option>${cats.map(c => `<option ${c === cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+        <label>${tipo === 'rel' ? 'O que aconteceu' : 'Descreva o pedido'}<textarea id="pfsT" rows="4" maxlength="2000" placeholder="${tipo === 'rel' ? 'Ex.: A caixa de som do Auditório 2 parou de funcionar hoje às 10h.' : 'Ex.: Falta detergente e álcool 70% — 2 frascos de cada.'}">${esc(txt)}</textarea></label>
+        <label style="display:flex;gap:8px;align-items:center;text-transform:none;font-size:14px;color:var(--text)"><input type="checkbox" id="pfsU" style="width:auto;margin:0" ${urg ? 'checked' : ''}> 🚨 É urgente</label>
+        <button class="btn pri big" style="width:100%;justify-content:center;margin-top:10px" onclick="pfSol('${tipo}')" ${ocupado ? 'disabled' : ''}>${tipo === 'rel' ? '📨 Enviar relatório' : '📨 Enviar solicitação'}</button>
+        <div id="pfsMsg" style="margin-top:8px">${msg}</div></div>
+      <div class="card"><h3 style="margin:0 0 6px;font-size:15px">${tipo === 'rel' ? '🗂 Meus relatórios' : '🗂 Minhas solicitações'}</h3>
+        ${lista.length ? lista.map(x => `<div class="prow" style="align-items:flex-start"><div class="g"><b>${esc(x.cat)}${x.urg ? ' <span class="chip" style="background:var(--red);color:#fff">URGENTE</span>' : ''}</b><span class="muted" style="font-size:12px;display:block">${esc(x.em)}</span>
+            <span style="font-size:13px;white-space:pre-wrap;display:block;margin-top:4px">${esc(x.txt)}</span>
+            ${x.resp ? `<span style="font-size:13px;white-space:pre-wrap;display:block;margin-top:4px">💬 <span style="font-weight:700">Administração:</span> ${esc(x.resp)}</span>` : ''}
+            <span style="display:block;margin-top:4px;font-size:12px;font-weight:700;color:${cor(x.status)}">${stTxt(x.status)}</span></div>
+            ${x.status === 'NOVA' ? `<button class="btn" style="padding:4px 8px;font-size:12px" onclick="pfSolDel('${esc(x.id)}')">🗑</button>` : ''}</div>`).join('') : '<div class="muted" style="font-size:13px">Nada enviado ainda.</div>'}</div>`;
+  };
   const hoje = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   const draw = () => {
     const ab = D.aberto, prox = D.eventos.filter(e => e.dia >= D.hoje), pass = D.eventos.filter(e => e.dia < D.hoje).reverse();
     const obsAtual = (document.getElementById('pfObs') || {}).value || '';
-    app.innerHTML = `<header>${logoHtml()}<div><h1>${esc(D.posto)}</h1><div class="sub">Posto fixo · ${esc(D.coord)}</div></div></header>
+    const nAb = t => (D.sols || []).filter(x => x.tipo === t && x.status !== 'RESOLVIDA').length;
+    const abas = [['ponto', '🕒 Entrada e saída'], ['rel', '📝 Relatório' + (nAb('rel') ? ` (${nAb('rel')})` : '')], ['sol', '📦 Solicitações' + (nAb('sol') ? ` (${nAb('sol')})` : '')]];
+    const topo = `<header>${logoHtml()}<div><h1>${esc(D.posto)}</h1><div class="sub">Posto fixo · ${esc(D.coord)}</div></div></header>
       ${faixaTema()}
+      <div class="tabs" style="flex-wrap:wrap">${abas.map(([k, l]) => `<button class="btn ${aba === k ? 'on' : ''}" onclick="pfAba('${k}')">${l}</button>`).join('')}</div>`;
+    if (aba !== 'ponto') { app.innerHTML = topo + solForm(aba) + '<div class="foot">Este link é só seu: não compartilhe.</div>'; return; }
+    app.innerHTML = `${topo}
       <div class="card" style="border:2px solid var(--amber);background:rgba(245,184,61,.08)">
         <h3 style="margin:0 0 6px;font-size:15px;color:var(--amber)">⚠ Atenção</h3>
         <div style="font-size:14px;line-height:1.5">📍 <b>Entrada</b>: registre <b>somente quando estiver no local</b> do posto.<br>📍 <b>Saída</b>: registre <b>somente quando estiver no local</b>, antes de ir embora.<br>
@@ -3672,6 +3727,20 @@ async function initPosto() {
     try { const r = await apiPost({ acao: 'posto_evento', p: POSTO, dia: v('pfeD'), evento: v('pfeE'), local: v('pfeL'), obs: v('pfeO') }); avisar(r.msg); await recarregar(); }
     catch (e) { avisar('⚠ ' + (e.message || e)); }
   };
+  window.pfAba = k => { aba = k; msg = ''; draw(); window.scrollTo(0, 0); };
+  window.pfSol = async tipo => {
+    if (ocupado) return;
+    const v = id => (document.getElementById(id) || {}).value || '';
+    if (!v('pfsC')) { msg = '<div class="msg-err">Escolha o tipo.</div>'; draw(); return; }
+    if (v('pfsT').trim().length < 5) { msg = '<div class="msg-err">Descreva com um pouco mais de detalhe.</div>'; draw(); return; }
+    ocupado = true; msg = '<div class="muted">Enviando…</div>'; draw();
+    try {
+      const r = await apiPost({ acao: 'posto_sol', p: POSTO, tipo, cat: v('pfsC'), texto: v('pfsT'), urg: !!(document.getElementById('pfsU') || {}).checked });
+      ocupado = false; await carregar(); msg = `<div class="msg-ok">${esc(r.msg || 'Enviado.')}</div>`;
+      draw(); ['pfsC', 'pfsT'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; }); const u = document.getElementById('pfsU'); if (u) u.checked = false;
+    } catch (e) { ocupado = false; msg = `<div class="msg-err">${esc(e.message || e)}</div>`; draw(); }
+  };
+  window.pfSolDel = async id => { if (!confirm('Apagar este envio?')) return; try { const r = await apiPost({ acao: 'posto_sol_del', p: POSTO, id }); avisar(r.msg); await recarregar(); } catch (e) { avisar('⚠ ' + (e.message || e)); } };
   window.pfEvDel = async id => { if (!confirm('Apagar este evento interno?')) return; try { const r = await apiPost({ acao: 'posto_evento_del', p: POSTO, id }); avisar(r.msg); await recarregar(); } catch (e) { avisar('⚠ ' + (e.message || e)); } };
   try { await carregar(); draw(); }
   catch (err) { app.innerHTML = `<div class="empty">⚠ ${esc(err.message || err)}</div>`; if (/inválido|desativado/.test(err.message || '')) lsSet('bt_posto', null); }
