@@ -2772,6 +2772,8 @@ function convHtml() {
     <div class="muted" style="font-size:12px;margin-top:6px">👤 Responsável: ${(e.resp || []).length ? e.resp.map(esc).join('; ') : '<span style="color:var(--amber)">nenhum — defina o coordenador do evento (ou o responsável em 📍 Local)</span>'}</div>
     ${!e.endereco || !e.entrada ? `<div style="font-size:12px;color:var(--amber);margin-top:6px">${!e.endereco ? 'Sem endereço' : ''}${!e.endereco && !e.entrada ? ' e sem' : !e.entrada ? 'Sem' : ''}${!e.entrada ? ' horário de chegada' : ''}: a mensagem sai sem ${!e.endereco ? 'o endereço' : ''}${!e.endereco && !e.entrada ? ' e ' : ''}${!e.entrada ? '“a confirmar” no horário' : ''}.</div>` : ''}
     <button class="btn" style="width:100%;justify-content:center;margin-top:12px" onclick="convGrupo(${ei})">👥 Mensagem para o grupo do evento</button>
+    ${(e.motoristas || []).map((m, k) => `<button class="btn" style="width:100%;justify-content:center;margin-top:8px" onclick="convMot(${ei},${k})">🚗 Mensagem só para o motorista · ${esc(m.nome)}</button>`).join('')}
+    ${convProgHtml(e, ei)}
     <button class="btn" style="width:100%;justify-content:center;margin-top:8px" onclick="listaEquipe(window.CVE[${ei}].key)">📋 Lista da equipe em Excel (credenciamento)</button>
     <button class="btn pri" style="width:100%;justify-content:center;margin-top:12px" onclick="convFila(${ei})">▶ Enviar para todos${falta ? ` (${falta} pendente${falta > 1 ? 's' : ''})` : ' de novo'}</button>
     ${e.pessoas.map((p, pi) => pessoa(e, ei, p, pi)).join('')}` : ''}</div>`; };
@@ -2928,6 +2930,42 @@ function zipStore(files) {
   const tamC = centrais.reduce((s, p) => s + p.length, 0), qtd = Object.keys(files).length;
   const fim = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(qtd), ...u16(qtd), ...u32(tamC), ...u32(off), ...u16(0)]);
   return new Blob([...partes, ...centrais, fim], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+/* ⏰ envio programado: na hora o motorista recebe o passo a passo no celular (app) e a ADM recebe por e-mail a mensagem do grupo pronta para mandar */
+function convProgHtml(e, ei) {
+  const p2 = n => String(n).padStart(2, '0'), d = new Date(), hoje = d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+  const dia = e.startIso > hoje ? e.startIso : hoje, padrao = dia + 'T06:00';
+  const temMot = (e.motoristas || []).length;
+  const st = x => x.status === 'PROGRAMADO' ? '<span style="color:var(--amber)">⏳ programado</span>' : x.status === 'DISPARADO' ? '<span style="color:var(--accent)">✓ disparado ' + esc(x.disparado) + '</span>' : '<span style="color:var(--red)">⚠ ' + esc(x.status.toLowerCase()) + '</span>';
+  return `<div style="margin-top:12px;padding:12px;border:1px dashed var(--line);border-radius:12px">
+    <b style="font-size:14px">⏰ Envio programado</b>
+    <div class="muted" style="font-size:12px;margin:2px 0 8px">Na data e hora marcadas: ${temMot ? 'o motorista recebe sozinho, no celular, o passo a passo (pegar o carro, odômetro, chegada)' : 'o motorista (quando houver) recebe sozinho o passo a passo no celular'} e você recebe por e-mail a mensagem do grupo pronta, com o botão do WhatsApp. Pode atrasar até 5 minutos.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+      <label style="flex:1;min-width:190px;font-size:11px;color:var(--dim);text-transform:uppercase;font-weight:700;letter-spacing:.4px">Dia e hora<input id="cvQ${ei}" type="datetime-local" value="${padrao}" style="width:100%;box-sizing:border-box;margin-top:4px;padding:10px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:14px"></label>
+      <label style="display:flex;gap:6px;align-items:center;font-size:14px;text-transform:none;margin:0"><input type="checkbox" id="cvPG${ei}" checked style="width:auto;margin:0"> Mensagem do grupo</label>
+      <label style="display:flex;gap:6px;align-items:center;font-size:14px;text-transform:none;margin:0;${temMot ? '' : 'opacity:.5'}"><input type="checkbox" id="cvPM${ei}" ${temMot ? 'checked' : 'disabled'} style="width:auto;margin:0"> Motorista (sozinho)</label>
+      <button class="btn pri" onclick="convProg(${ei})">⏰ Programar</button></div>
+    ${temMot ? '' : '<div class="muted" style="font-size:12px;margin-top:6px">Sem motorista neste evento: defina em 🚗 Km (ou na grade) para ele receber o passo a passo.</div>'}
+    ${(e.programados || []).length ? e.programados.slice().reverse().map((x, j) => `<div class="prow" style="flex-wrap:wrap;margin-top:8px"><div class="g" style="flex-basis:100%"><b style="font-size:13px">${esc(x.quando)} · ${[x.grupo ? '👥 grupo' : '', x.motorista ? '🚗 motorista' : ''].filter(Boolean).join(' + ')}</b><span style="font-size:12px">${st(x)}</span>${x.resultado ? `<span class="muted" style="font-size:11px">${esc(x.resultado)}</span>` : ''}</div>
+      ${x.status === 'PROGRAMADO' ? `<button class="btn" onclick="convProgAcao('adm_conv_prog_agora','${esc(x.id)}')">▶ Enviar agora</button><button class="btn" onclick="convProgAcao('adm_conv_prog_cancelar','${esc(x.id)}')">✖ Cancelar</button>` : ''}</div>`).join('') : ''}</div>`;
+}
+async function convProg(ei) {
+  const e = CVS.d.eventos[ei], q = document.getElementById('cvQ' + ei).value;
+  try { const r = await admPost({ acao: 'adm_conv_prog', key: e.key, quando: q, grupo: document.getElementById('cvPG' + ei).checked, motorista: document.getElementById('cvPM' + ei).checked });
+    avisar('✅ ' + r.msg); await convCarregar(); }
+  catch (err) { alert(err.message || err); }
+}
+async function convProgAcao(acao, id) {
+  if (acao === 'adm_conv_prog_cancelar' && !confirm('Cancelar este envio programado?')) return;
+  try { const r = await admPost({ acao, id }); avisar('✅ ' + r.msg); await convCarregar(); } catch (err) { alert(err.message || err); }
+}
+function convMot(ei, k) {
+  const m = CVS.d.eventos[ei].motoristas[k], el = document.getElementById('pm');
+  window.CVMM = m.msg.replace(/^Olá,/, (new Date().getHours() < 12 ? 'Bom dia' : new Date().getHours() < 18 ? 'Boa tarde' : 'Boa noite') + ',');
+  el.innerHTML = `<div class="box"><h3>🚗 Mensagem só para o motorista</h3><div class="muted" style="font-size:12px">${esc(m.nome)}${m.telFmt ? ' · ' + esc(m.telFmt) : ' · sem WhatsApp cadastrado'}</div>
+    <textarea readonly rows="16" style="width:100%;box-sizing:border-box;margin-top:10px;font-size:13px;line-height:1.4">${esc(window.CVMM)}</textarea>
+    <div class="acts"><button class="btn" onclick="closeP()">Fechar</button><button class="btn" onclick="copiar(window.CVMM)">Copiar</button><button class="btn pri" onclick="window.open('https://wa.me/${esc(m.tel || '')}?text=' + encodeURIComponent(window.CVMM), '_blank')">📲 Abrir no WhatsApp</button></div></div>`;
+  el.style.display = 'grid';
 }
 function convGrupo(ei) {
   const e = CVS.d.eventos[ei], el = document.getElementById('pm');
