@@ -2976,12 +2976,15 @@ function convProgHtml(e, ei) {
 function cvRelFalta(iso) {
   const t = new Date(iso + ':00-03:00').getTime() - Date.now();
   if (isNaN(t)) return '';
-  if (t <= 0) return t > -6 * 60000 ? 'enviando… (até 5 min)' : 'aguardando o envio';
+  if (t <= 0) return t > -6 * 60000 ? 'enviando… (até 5 min)' : 'conferindo o envio…';
   const s = Math.floor(t / 1000), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), ss = s % 60, p2 = n => String(n).padStart(2, '0');
   return 'faltam ' + (d ? d + 'd ' + h + 'h ' + p2(m) + 'min' : h ? h + 'h ' + p2(m) + 'min ' + p2(ss) + 's' : m + 'min ' + p2(ss) + 's');
 }
 function cvRelTick() {
-  document.querySelectorAll('.cvRel').forEach(el => { el.textContent = cvRelFalta(el.dataset.t); });
+  let venc = false;
+  document.querySelectorAll('.cvRel').forEach(el => { el.textContent = cvRelFalta(el.dataset.t); if (new Date(el.dataset.t + ':00-03:00').getTime() < Date.now() - 30000) venc = true; });
+  /* passou da hora: atualiza sozinho (o servidor dispara o que estiver atrasado e a tela mostra ✓ disparado) */
+  if (venc && AD.tab === 'conv' && !CVS.carregando && Date.now() - (window.cvRelAtu || 0) > 60000 && !document.activeElement.matches('input,textarea,select')) { window.cvRelAtu = Date.now(); convCarregar(); }
   document.querySelectorAll('.cvRelIn').forEach(el => { const i = document.getElementById(el.dataset.in), v = i && i.value, f = v ? cvRelFalta(v.slice(0, 16)) : '', ok = /^faltam/.test(f);
     el.textContent = !v ? '' : ok ? '⏱ ' + f : '⚠ esse horário já passou'; el.style.color = ok ? 'var(--accent)' : 'var(--red)'; });
 }
