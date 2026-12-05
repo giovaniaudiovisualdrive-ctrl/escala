@@ -594,6 +594,15 @@ function pegarLocal(tempo, fresco) {
   });
 }
 
+/** Preenche o campo com a localização atual deste celular (para acertar o ponto do evento/posto estando no local). */
+async function ptMeuLocal(id) {
+  const f = document.getElementById(id); if (!f) return;
+  const v0 = f.value; f.value = 'Pegando a localização…';
+  const L = await pegarLocal(20000, true);
+  if (!L.loc) { f.value = v0; alert(L.erro || 'Não consegui a localização.'); return; }
+  f.value = L.loc.lat.toFixed(6) + ', ' + L.loc.lng.toFixed(6);
+  avisar(L.loc.acc > 60 ? '⚠ Localização com precisão de ±' + L.loc.acc + ' m. Se puder, ative a localização precisa e tente de novo.' : '📍 Ponto pego (±' + L.loc.acc + ' m). Toque em Salvar.');
+}
 /* ---------- QR Code do responsável ---------- */
 const LIB_QR = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
 const LIB_JSQR = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
@@ -1110,7 +1119,7 @@ function pontoCardHtml() {
   const corr = corrHtml(p.correcoes, '{ t: TOKEN }', 'loadPonto', false);
   const espera = c => c && (c.in === SIT_AG || c.out === SIT_AG) ? ' · ⏳ aguardando o responsável confirmar o horário' : '';
   p.abertos.forEach(a => rows.push(`<div class="prow"><div class="g"><b>${esc(a.evento)}${a.dia ? ' · ' + diaBr(a.dia) : ''}</b><span class="muted" style="font-size:12px;${a.dia && a.dia < hojeP ? 'color:var(--amber)' : ''}">Entrada ${esc(a.in)} · ${a.dia && a.dia < hojeP ? '⚠ falta a saída desse dia' : 'em andamento'}${espera(a.conf)}</span></div>
-    <button class="btn out" onclick="${act({ acao: 'checkout', sub: a.evento + (a.dia ? ' · dia ' + diaBr(a.dia) : ''), evento: a.key, id: a.id, dia: a.dia || '', qr: !!a.qr, exigir: p.cfg.exigirLocal || !!a.exigir || !!(p.eventosHoje.find(x => x.key === a.key) || {}).exigir, depois: loadPonto })}">${a.qr ? '▣ ' : ''}Check-out</button></div>`));
+    <button class="btn out" onclick="${act({ acao: 'checkout', sub: a.evento + (a.dia ? ' · dia ' + diaBr(a.dia) : ''), evento: a.key, id: a.id, dia: a.dia || '', qr: !!a.qr, exigir: !!a.exigir || !!(p.eventosHoje.find(x => x.key === a.key) || {}).exigir, depois: loadPonto })}">${a.qr ? '▣ ' : ''}Check-out</button></div>`));
   p.eventosHoje.filter(e => !abertoKeys.includes(e.key)).forEach(e => rows.push(`<div class="prow"><div class="g"><b>${esc(e.evento)}</b><span class="muted" style="font-size:12px">${esc(e.role)}${e.local ? ' · ' + esc(e.local) : ''}</span></div>
     <div style="display:flex;flex-direction:column;gap:6px"><button class="btn pri" onclick="${act({ acao: 'checkin', sub: e.evento, evento: e.key, role: e.role, dia: p.hoje || '', qr: !!e.qr, exigir: !!e.exigir, depois: loadPonto })}">${e.qr ? '▣ ' : ''}Check-in</button>
     ${e.motorista ? `<button class="btn" onclick="abrirPonto(window.PA[${window.PA.push({ acao: 'checkin', motorista: true, sub: e.evento, evento: e.key, role: e.role, exigir: false, depois: loadPonto }) - 1}])">🚐 Motorista</button>` : ''}</div></div>`));
@@ -1677,7 +1686,7 @@ async function pfaPost(body) {
 }
 function pfaSalvar() {
   const v = id => (document.getElementById(id) || {}).value || '';
-  const b = { acao: 'adm_pf_salvar', posto: v('pfaP'), coord: v('pfaC'), whats: v('pfaW'), endereco: v('pfaE'), raio: v('pfaR') || 300, ativo: document.getElementById('pfaAt') ? document.getElementById('pfaAt').checked : true };
+  const b = { acao: 'adm_pf_salvar', posto: v('pfaP'), coord: v('pfaC'), whats: v('pfaW'), endereco: v('pfaE'), ponto: v('pfaPt'), raio: v('pfaR') || 300, ativo: document.getElementById('pfaAt') ? document.getElementById('pfaAt').checked : true };
   if (PFA.ed && PFA.ed.id) b.id = PFA.ed.id;
   pfaPost(b);
 }
@@ -1723,6 +1732,10 @@ function pfaHtml() {
           <label>WhatsApp<input id="pfaW" inputmode="tel" value="${esc(e.whats || '')}" placeholder="11 99999-0000"></label>
           <label>Raio permitido (m)<input id="pfaR" type="number" min="50" max="3000" value="${esc(e.raio || D.raioPadrao)}"></label>
           <label style="grid-column:1/-1">Endereço do posto (a entrada e a saída só valem perto dele)<input id="pfaE" value="${esc(e.end || '')}" placeholder="Rua, número, bairro, cidade"></label>
+          <label style="grid-column:1/-1">Ponto exato no mapa <span style="text-transform:none;font-weight:400">(opcional, mais preciso que o endereço)</span><input id="pfaPt" placeholder="Cole o link do Google Maps do local ou -23.1049, -46.5027"></label>
+          <div style="grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" onclick="ptMeuLocal('pfaPt')">📍 Usar minha localização agora</button>
+            ${e.ult ? `<button class="btn" type="button" onclick="document.getElementById('pfaPt').value='${e.ult.lat}, ${e.ult.lng}';avisar('Ponto do último registro colocado. Toque em Salvar.')">📌 Usar o ponto do último registro (${esc(e.ult.quem)} · ${esc(e.ult.dia)} · ±${e.ult.acc} m${e.ult.dist != null ? ' · estava a ' + e.ult.dist + ' m do ponto atual' : ''})</button>` : ''}
+            ${e.lat != null ? `<a class="btn" style="text-decoration:none;color:inherit" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${e.lat},${e.lng}">🗺 Ver o ponto atual no mapa</a>` : ''}</div>
           ${e.id ? `<label style="display:flex;gap:6px;align-items:center;text-transform:none;font-size:13px"><input id="pfaAt" type="checkbox" style="width:auto;margin:0" ${e.ativo !== false ? 'checked' : ''}> Link ativo</label>` : ''}
         </div>
         <div style="display:flex;gap:8px;margin-top:10px"><button class="btn pri" onclick="pfaSalvar()">Salvar</button><button class="btn" onclick="PFA.ed=null;admDraw()">Cancelar</button></div>`
@@ -2582,7 +2595,7 @@ function admDraw() {
       <div class="muted" style="font-size:12px">Horas corridas, sem desconto de almoço. Até a diária = 1 diária; passou = horas adicionais; se as horas adicionais passarem do limite, vira outra diária.</div>
       <div class="pm" style="position:static;display:block;background:none;padding:0"><label>Horas de uma diária<input id="rB" type="number" step="0.5" value="${c.base}"></label>
       <label>Horas adicionais máximas antes de virar outra diária (horas, ex.: 5.5 = 5h30)<input id="rL" type="number" step="0.25" value="${c.limite}"></label>
-      <label style="display:flex;gap:8px;align-items:center;text-transform:none;font-size:14px;color:var(--text)"><input id="rX" type="checkbox" style="width:auto;margin:0" ${c.exigirLocal ? 'checked' : ''}> Exigir localização no check-in em todos os eventos (dentro do raio do local, quando ele estiver cadastrado)</label>
+      <label style="display:flex;gap:8px;align-items:center;text-transform:none;font-size:14px;color:var(--text)"><input id="rX" type="checkbox" style="width:auto;margin:0" ${c.exigirLocal ? 'checked' : ''}> Exigir localização no check-in (padrão dos eventos que ainda não têm configuração própria). Em cada evento vale o que estiver marcado em 📍 Local do check-in.</label>
       <label style="display:flex;gap:8px;align-items:center;text-transform:none;font-size:14px;color:var(--text)"><input id="rC" type="checkbox" style="width:auto;margin:0" ${c.chat !== false ? 'checked' : ''}> 💬 Chat de atendimento ativo nos links dos técnicos</label>
       <label>Prazo para registrar ou corrigir horário e usar o QR Code depois do evento<select id="rP">${[[36, '36 horas'], [48, '48 horas'], [72, '3 dias'], [168, '7 dias (padrão)'], [360, '15 dias'], [720, '30 dias'], [0, 'Sem limite']].map(([v, l]) => `<option value="${v}" ${(c.prazoH == null ? 168 : c.prazoH) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <div class="muted" style="font-size:12px;margin-top:4px">Vale para o técnico informar um horário diferente de agora, para corrigir um horário pedido pelo responsável e para o QR Code e a conferência de eventos que já acabaram. A administração lança qualquer data em Registros → ➕ Lançar registro.</div></div>
@@ -2672,6 +2685,8 @@ function admEvLocal(e) {
   const el = document.getElementById('pm');
   el.innerHTML = `<div class="box"><h3>📍 Local do check-in</h3><div class="muted" style="font-size:13px">${esc(e.nome)} · ${esc(e.start)} · ${esc(e.local)}</div>
     <label>Endereço do evento<input id="vEnd" value="${esc(e.cfgEndereco || '')}" placeholder="Rua, número, bairro, cidade"></label>
+    <label>Ponto exato no mapa <span style="text-transform:none;font-weight:400">(opcional, mais preciso que o endereço)</span><input id="vPt" placeholder="Cole o link do Google Maps do local ou -23.1049, -46.5027"></label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn" type="button" onclick="ptMeuLocal('vPt')">📍 Usar minha localização agora</button>${e.cfgLat ? `<a class="btn" style="text-decoration:none;color:inherit" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${e.cfgLat},${e.cfgLng}">🗺 Ver o ponto atual no mapa</a>` : ''}</div>
     <label>Raio permitido (metros)<input id="vRaio" type="number" value="${e.cfgRaio || 50}"></label>
     <label style="display:flex;gap:8px;align-items:center;text-transform:none;font-size:14px;color:var(--text)"><input id="vEx" type="checkbox" style="width:auto;margin:0" ${e.cfgExigir ? 'checked' : ''}> Exigir localização neste evento</label>
     <div class="muted" style="font-size:12px;margin-top:8px">Com a opção marcada, o check-in e o check-out só são aceitos com o GPS da pessoa dentro do raio. Sem endereço próprio, vale o local cadastrado em “Regra e locais”.</div>
@@ -2718,8 +2733,9 @@ function admEvLocal(e) {
   };
   document.getElementById('vGo').onclick = async () => {
     const m = document.getElementById('vMsg'); m.innerHTML = '<div class="muted" style="margin-top:8px">Procurando o endereço no mapa…</div>';
-    try { await admPost({ acao: 'adm_evento_local', key: e.key, endereco: document.getElementById('vEnd').value, raio: document.getElementById('vRaio').value, exigir: document.getElementById('vEx').checked,
-        qr: document.getElementById('vQr').checked, motorista: document.getElementById('vMot').checked });
+    try { const r = await admPost({ acao: 'adm_evento_local', key: e.key, endereco: document.getElementById('vEnd').value, raio: document.getElementById('vRaio').value, exigir: document.getElementById('vEx').checked,
+        qr: document.getElementById('vQr').checked, motorista: document.getElementById('vMot').checked, ponto: document.getElementById('vPt').value });
+      if (r && r.aviso) { e.cfgLat = r.lat; e.cfgLng = r.lng; m.innerHTML = `<div class="msg-err" style="background:rgba(245,158,11,.12);color:var(--amber)">✅ Salvo. ${esc(r.aviso)} <a href="${esc(r.mapa)}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">🗺 Ver o ponto no mapa</a></div>`; await admCarregar(); return; }
       closeP(); avisar('✅ Local do evento salvo.'); await admCarregar(); admDraw(); }
     catch (err) { m.innerHTML = `<div class="msg-err">⚠ ${esc(err.message || err)}</div>`; }
   };
