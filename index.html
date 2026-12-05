@@ -2325,6 +2325,7 @@ function cadListaDraw() {
   const q = norm(AD.cadQ || ''), f = AD.cadF || '';
   const stCad = c => c.status === 'PREENCHIDO' ? `<span style="font-size:12px;color:var(--accent)">✅ preenchido${c.preenchido ? ' ' + esc(c.preenchido) : ''}</span>`
     : c.status === 'IMPORTADO' ? '<span style="font-size:12px" class="muted">📥 importado do banco antigo</span>'
+    : c.status === 'MANUAL' ? '<span style="font-size:12px" class="muted">✍️ cadastrado à mão · mande o link para ele completar o resto</span>'
     : `<span style="font-size:12px;color:var(--amber)">⏳ aguardando preenchimento${c.convidado ? ' · enviado ' + esc(c.convidado) : ''}</span>`;
   const lista = window.ACAD.map((c, i) => ({ c, i })).filter(({ c }) => {
     if (f === 'dup' && !(c.duplicados || []).length) return false;
@@ -2734,12 +2735,28 @@ function admDraw() {
   } else if (AD.tab === 'coordg') {
     window.ACG = D.coordenadores || []; window.ACAD = D.cadastros || [];
     const stCad = c => c.status === 'PREENCHIDO' ? `<span style="font-size:12px;color:var(--accent)">✅ preenchido ${esc(c.preenchido)}${c.funcao ? ' · ' + esc(c.funcao) : ''}${c.completo ? ' · ' + esc(c.completo) : ''}</span>` : `<span style="font-size:12px;color:var(--amber)">⏳ aguardando preenchimento · enviado ${esc(c.convidado)}</span>`;
+    const man = AD.cadModo !== 'link', fun = D.opcoesFuncao || [];
     body = `<div class="card"><h3 style="margin:0 0 6px;font-size:15px">👤 Cadastrar técnico</h3>
-      <div class="muted" style="font-size:12px">Coloque o nome e o celular do técnico novo e mande o link pelo WhatsApp. Ele preenche função, nome completo, cachê, RG, CPF, CNPJ, nascimento, telefones, contato de emergência, PIX, e-mail e NRs. Ao enviar, os dados vão para a aba <b>CADASTRO TÉCNICOS</b> da planilha e você recebe um e-mail.</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"><button class="btn ${man ? 'pri' : ''}" onclick="AD.cadModo='manual';admDraw()">✍️ Cadastro manual</button><button class="btn ${man ? '' : 'pri'}" onclick="AD.cadModo='link';admDraw()">📲 Mandar link para ele preencher</button></div>
+      ${man ? `<div class="muted" style="font-size:12px">Para quem ainda não está em nenhuma lista: coloque os dados básicos agora. O resto (documentos, PIX, NRs) ele completa pelo link, ou entra depois quando você importar a planilha: o sistema junta na mesma pessoa pelo CPF, celular ou nome, sem duplicar e sem apagar o que já tem.</div>
+      <div class="pm" style="position:static;display:block;background:none;padding:0">
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><label style="flex:1;min-width:180px">Nome na escala *<input id="cmN" placeholder="Ex.: JOÃO PEDRO" autocapitalize="characters"></label>
+          <label style="flex:1;min-width:140px">Apelido<input id="cmA" placeholder="Ex.: JP" autocapitalize="characters"></label></div>
+        <label>Nome completo<input id="cmC" placeholder="Ex.: JOÃO PEDRO DA SILVA" autocapitalize="characters"></label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><label style="flex:1;min-width:160px">Celular (WhatsApp) *<input id="cmW" type="tel" inputmode="tel" placeholder="(11) 99999-8888"></label>
+          <label style="flex:1;min-width:160px">CPF<input id="cmP" inputmode="numeric" placeholder="Opcional"></label></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><label style="flex:2;min-width:160px">Função<select id="cmF"><option value="">—</option>${fun.map(o => `<option>${esc(o)}</option>`).join('')}</select></label>
+          <label style="flex:1;min-width:110px">Cachê (R$)<input id="cmV" inputmode="decimal" placeholder="Opcional"></label></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><label style="flex:1;min-width:160px">PIX<input id="cmX" placeholder="Opcional"></label>
+          <label style="flex:1;min-width:160px">E-mail<input id="cmE" type="email" inputmode="email" placeholder="Opcional"></label></div></div>
+      <div id="cmMsg"></div><button class="btn pri" style="margin-top:12px" id="cmGo">💾 Salvar cadastro</button>
+      ${AD.cadManualOk ? `<div class="msg-ok" style="margin-top:10px">✅ ${esc(AD.cadManualOk.msg)}${(AD.cadManualOk.avisos || []).length ? '<br>' + AD.cadManualOk.avisos.map(esc).join('<br>') : ''}
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><a class="btn" style="text-decoration:none" href="${esc(AD.cadManualOk.cad.waLink)}" target="_blank" rel="noopener">📲 Mandar link para ele completar o resto</a><button class="btn" onclick="AD.cadManualOk=null;admDraw()">OK</button></div></div>` : ''}`
+      : `<div class="muted" style="font-size:12px">Coloque o nome e o celular do técnico novo e mande o link pelo WhatsApp. Ele preenche função, nome completo, cachê, RG, CPF, CNPJ, nascimento, telefones, contato de emergência, PIX, e-mail e NRs. Ao enviar, os dados vão para a aba <b>CADASTRO TÉCNICOS</b> da planilha e você recebe um e-mail.</div>
       <div class="pm" style="position:static;display:block;background:none;padding:0">
         <label>Nome (como vai aparecer na escala)<input id="cdN" placeholder="Ex.: JOÃO PEDRO" autocapitalize="characters"></label>
         <label>Celular (WhatsApp)<input id="cdW" type="tel" inputmode="tel" placeholder="(11) 99999-8888"></label></div>
-      <div id="cdMsg"></div><button class="btn pri" style="margin-top:12px" id="cdGo">➕ Gerar link de cadastro</button>
+      <div id="cdMsg"></div><button class="btn pri" style="margin-top:12px" id="cdGo">➕ Gerar link de cadastro</button>`}
       </div>
     ${segPendHtml(D.segPend || [])}
     ${pendCadHtml(D.pendCad || [])}
@@ -2863,7 +2880,16 @@ function admDraw() {
       const v = id => document.getElementById(id).value;
       try { const r = await admPost({ acao: 'adm_cache_salvar', nome: v('cxN'), funcao: v('cxF'), outra: v('cxO'), valor: v('cxV') }); avisar('✅ ' + r.msg); await admCarregar(); admDraw(); } catch (e) { alert(e.message || e); }
     };
-    document.getElementById('cdGo').onclick = async () => {
+    const cmGo = document.getElementById('cmGo');
+    if (cmGo) cmGo.onclick = async () => {
+      const v = id => document.getElementById(id).value.trim();
+      cmGo.disabled = true;
+      try { const r = await admPost({ acao: 'adm_cad_manual', nome: v('cmN'), apelido: v('cmA'), completo: v('cmC'), tel: v('cmW'), cpf: v('cmP'), funcao: v('cmF'), valor: v('cmV'), pix: v('cmX'), email: v('cmE') });
+        AD.cadManualOk = r; avisar('✅ ' + r.msg); await admCarregar(); admDraw(); }
+      catch (e) { cmGo.disabled = false; document.getElementById('cmMsg').innerHTML = `<div class="msg-err">⚠ ${esc(e.message || e)}</div>`; }
+    };
+    const cdGo = document.getElementById('cdGo');
+    if (cdGo) cdGo.onclick = async () => {
       try { const r = await admPost({ acao: 'adm_cad_novo', nome: document.getElementById('cdN').value, tel: document.getElementById('cdW').value });
         avisar('✅ ' + r.msg); await admCarregar(); admDraw(); window.open(r.cad.waLink, '_blank'); }
       catch (e) { document.getElementById('cdMsg').innerHTML = `<div class="msg-err">⚠ ${esc(e.message || e)}</div>`; }
