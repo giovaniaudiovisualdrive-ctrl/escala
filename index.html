@@ -211,6 +211,10 @@ body{background:var(--bg)}
 .swatch.on{border-color:var(--text)}
 .icoprev{width:72px;height:72px;border-radius:16px;background:var(--panel2);display:grid;place-items:center;overflow:hidden;border:1px solid var(--line);flex:none}
 .icoprev img{width:100%;height:100%;object-fit:cover}
+.cvRelogio{display:inline-flex;gap:8px;align-items:center;padding:6px 12px 6px 8px;border-radius:999px;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.45);color:var(--amber)}
+.cvRelogio .cvRelIc{font-size:20px;animation:cvPulso 2s ease-in-out infinite}.cvRelogio .cvRel{display:block;font-weight:800;font-size:15px;font-variant-numeric:tabular-nums}.cvRelogio small{display:block;font-size:10px;opacity:.85}
+.cvRelMini{font-size:11px;font-weight:700;color:var(--amber);font-variant-numeric:tabular-nums}
+@keyframes cvPulso{0%,100%{transform:scale(1)}50%{transform:scale(1.15)}}
 </style>
 </head>
 <body>
@@ -2954,19 +2958,34 @@ function convProgHtml(e, ei) {
   const p2 = n => String(n).padStart(2, '0'), d = new Date(), hoje = d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
   const dia = e.startIso > hoje ? e.startIso : hoje, padrao = dia + 'T06:00';
   const temMot = (e.motoristas || []).length;
+  const prox = (e.programados || []).filter(x => x.status === 'PROGRAMADO' && x.quandoIso).map(x => x.quandoIso).sort()[0];
   const st = x => x.status === 'PROGRAMADO' ? '<span style="color:var(--amber)">⏳ programado</span>' : x.status === 'DISPARADO' ? '<span style="color:var(--accent)">✓ disparado ' + esc(x.disparado) + '</span>' : '<span style="color:var(--red)">⚠ ' + esc(x.status.toLowerCase()) + '</span>';
   return `<div style="margin-top:12px;padding:12px;border:1px dashed var(--line);border-radius:12px">
-    <b style="font-size:14px">⏰ Envio programado</b>
+    <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><b style="font-size:14px">⏰ Envio programado</b>${prox ? `<span class="cvRelogio" title="Próximo envio programado"><span class="cvRelIc">⏱</span><span><span class="cvRel" data-t="${esc(prox)}">--</span><small>próximo envio · ${esc(prox.slice(8, 10) + '/' + prox.slice(5, 7) + ' ' + prox.slice(11, 16))}</small></span></span>` : ''}</div>
     <div class="muted" style="font-size:12px;margin:2px 0 8px">Na data e hora marcadas: ${temMot ? 'o motorista recebe sozinho, no celular, o passo a passo (pegar o carro, odômetro, chegada)' : 'o motorista (quando houver) recebe sozinho o passo a passo no celular'} e você recebe por e-mail a mensagem do grupo pronta, com o botão do WhatsApp. Pode atrasar até 5 minutos.</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
-      <label style="flex:1;min-width:190px;font-size:11px;color:var(--dim);text-transform:uppercase;font-weight:700;letter-spacing:.4px">Dia e hora<input id="cvQ${ei}" type="datetime-local" value="${padrao}" style="width:100%;box-sizing:border-box;margin-top:4px;padding:10px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:14px"></label>
+      <label style="flex:1;min-width:190px;font-size:11px;color:var(--dim);text-transform:uppercase;font-weight:700;letter-spacing:.4px">Dia e hora<input id="cvQ${ei}" type="datetime-local" value="${padrao}" style="width:100%;box-sizing:border-box;margin-top:4px;padding:10px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:14px" oninput="cvRelTick()"><span class="cvRelIn" data-in="cvQ${ei}" style="display:block;margin-top:4px;text-transform:none;font-weight:600;letter-spacing:0"></span></label>
       <label style="display:flex;gap:6px;align-items:center;font-size:14px;text-transform:none;margin:0"><input type="checkbox" id="cvPG${ei}" checked style="width:auto;margin:0"> Mensagem do grupo</label>
       <label style="display:flex;gap:6px;align-items:center;font-size:14px;text-transform:none;margin:0;${temMot ? '' : 'opacity:.5'}"><input type="checkbox" id="cvPM${ei}" ${temMot ? 'checked' : 'disabled'} style="width:auto;margin:0"> Motorista (sozinho)</label>
       <button class="btn pri" onclick="convProg(${ei})">⏰ Programar</button></div>
     ${temMot ? '' : '<div class="muted" style="font-size:12px;margin-top:6px">Sem motorista neste evento: defina em 🚗 Km (ou na grade) para ele receber o passo a passo.</div>'}
-    ${(e.programados || []).length ? e.programados.slice().reverse().map((x, j) => `<div class="prow" style="flex-wrap:wrap;margin-top:8px"><div class="g" style="flex-basis:100%"><b style="font-size:13px">${esc(x.quando)} · ${[x.grupo ? '👥 grupo' : '', x.motorista ? '🚗 motorista' : ''].filter(Boolean).join(' + ')}</b><span style="font-size:12px">${st(x)}</span>${x.resultado ? `<span class="muted" style="font-size:11px">${esc(x.resultado)}</span>` : ''}</div>
+    ${(e.programados || []).length ? e.programados.slice().reverse().map((x, j) => `<div class="prow" style="flex-wrap:wrap;margin-top:8px"><div class="g" style="flex-basis:100%"><b style="font-size:13px">${esc(x.quando)} · ${[x.grupo ? '👥 grupo' : '', x.motorista ? '🚗 motorista' : ''].filter(Boolean).join(' + ')}</b><span style="font-size:12px">${st(x)}</span>${x.status === 'PROGRAMADO' && x.quandoIso ? ` <span class="cvRel cvRelMini" data-t="${esc(x.quandoIso)}">--</span>` : ''}${x.resultado ? `<span class="muted" style="font-size:11px">${esc(x.resultado)}</span>` : ''}</div>
       ${x.status === 'PROGRAMADO' ? `<button class="btn" onclick="convProgAcao('adm_conv_prog_agora','${esc(x.id)}')">▶ Enviar agora</button><button class="btn" onclick="convProgAcao('adm_conv_prog_cancelar','${esc(x.id)}')">✖ Cancelar</button>` : ''}</div>`).join('') : ''}</div>`;
 }
+/* ⏱ contagem regressiva do envio programado (horário de Brasília) */
+function cvRelFalta(iso) {
+  const t = new Date(iso + ':00-03:00').getTime() - Date.now();
+  if (isNaN(t)) return '';
+  if (t <= 0) return t > -6 * 60000 ? 'enviando… (até 5 min)' : 'aguardando o envio';
+  const s = Math.floor(t / 1000), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), ss = s % 60, p2 = n => String(n).padStart(2, '0');
+  return 'faltam ' + (d ? d + 'd ' + h + 'h ' + p2(m) + 'min' : h ? h + 'h ' + p2(m) + 'min ' + p2(ss) + 's' : m + 'min ' + p2(ss) + 's');
+}
+function cvRelTick() {
+  document.querySelectorAll('.cvRel').forEach(el => { el.textContent = cvRelFalta(el.dataset.t); });
+  document.querySelectorAll('.cvRelIn').forEach(el => { const i = document.getElementById(el.dataset.in), v = i && i.value, f = v ? cvRelFalta(v.slice(0, 16)) : '', ok = /^faltam/.test(f);
+    el.textContent = !v ? '' : ok ? '⏱ ' + f : '⚠ esse horário já passou'; el.style.color = ok ? 'var(--accent)' : 'var(--red)'; });
+}
+if (!window.cvRelInt) window.cvRelInt = setInterval(() => { if (document.querySelector('.cvRel,.cvRelIn')) cvRelTick(); }, 1000);
 async function convProg(ei) {
   const e = CVS.d.eventos[ei], q = document.getElementById('cvQ' + ei).value;
   try { const r = await admPost({ acao: 'adm_conv_prog', key: e.key, quando: q, grupo: document.getElementById('cvPG' + ei).checked, motorista: document.getElementById('cvPM' + ei).checked });
