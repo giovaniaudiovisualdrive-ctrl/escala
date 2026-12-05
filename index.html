@@ -2294,6 +2294,8 @@ function impDraw() {
   document.getElementById('impTel').onchange = e => { IMP.trocarTel = e.target.checked; };
   document.getElementById('impGo').onclick = impRodar;
 }
+/* cachê da planilha: só vale número de verdade (R$ 10 ou mais); 1, X, SIM… marcando a função → zero */
+function impValor(v) { const t = String(v || '').replace(/[^\d,.]/g, ''); const n = /,\d{1,2}$/.test(t) ? +t.replace(/\./g, '').replace(',', '.') : +t.replace(/[.,](?=\d{3}(\D|$))/g, '').replace(',', '.'); return n >= 10 ? String(v) : ''; }
 function impLinha(x, aba) {
   const o = { linha: (aba && IMP.abas.length > 1 ? aba.nome + ' ' : '') + x.n, funcoes: [] }; let funcs = [], cache = '';
   const mapa = {}; IMP.cols.forEach((c, j) => { mapa[norm(c)] = IMP.map[j]; });
@@ -2302,9 +2304,9 @@ function impLinha(x, aba) {
     let v = String(x.r[j] == null ? '' : x.r[j]).trim(); if (!m || !v) return;
     if (m === 'nasc' && /^\d{4,5}(\.\d+)?$/.test(v)) { const d = new Date(Math.round((+v - 25569) * 864e5)); v = d.toISOString().slice(0, 10).split('-').reverse().join('/'); }
     if ((m === 'cpf' || m === 'tel' || m === 'telEmerg') && /e\+?\d+$/i.test(v)) v = String(Math.round(+v));
-    if (m.startsWith('f:')) { if (v.replace(/[^\d]/g, '')) o.funcoes.push({ funcao: m.slice(2), valor: v }); return; }
+    if (m.startsWith('f:')) { if (v.replace(/[^\d]/g, '')) o.funcoes.push({ funcao: m.slice(2), valor: impValor(v) }); return; }
     if (m === 'funcao') { funcs = funcs.concat(v.split(/[\/;,+]| E /i).map(f => f.trim()).filter(Boolean)); return; }
-    if (m === 'cache') { cache = v; return; }
+    if (m === 'cache') { cache = impValor(v); return; }
     o[m] = o[m] ? o[m] + ' ' + v : v;
   });
   if (aba && aba.equipe.trim()) o.equipe = aba.equipe.trim();
