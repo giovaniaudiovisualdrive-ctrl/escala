@@ -431,7 +431,7 @@ async function apiPost(body) {
     if (TESTE_OK.indexOf(body.acao) < 0) throw new Error('🧪 Modo teste: isso funcionaria aqui, mas no teste nada é gravado (' + String(body.acao || '').replace(/_/g, ' ') + ').');
     body = Object.assign({}, body, { teste: TESTE });
   }
-  if (NUV.acoes.has(body.acao)) {
+  if (!TESTE && NUV.acoes.has(body.acao)) {   // teste sempre vai para o servidor (que simula e não grava)
     const n = await nuvemPost(body);
     if (n) { try { localStorage.setItem('esc_sujo', String(Date.now())); } catch (e) { /* ignora */ } if (n.erro) throw new Error(n.erro); return n; }
   }
@@ -3392,16 +3392,14 @@ function grEventos() {
     return true;
   }).sort((a, b) => grOrdem(a)[0] - grOrdem(b)[0] || grOrdem(a)[1] - grOrdem(b)[1] || String(a.nome).localeCompare(String(b.nome)));
 }
-/* ordem cronológica (escada): 1º dia de atividade no mês; empate → quem termina antes */
+/* ordem cronológica: data de início do evento; empate → quem termina antes */
 function grOrdem(e) {
   if (e._ord) return e._ord;
   let ini, fim;
-  if (e.ativos && e.ativos.length) { ini = Math.min(...e.ativos); fim = Math.max(...e.ativos); }
-  else {
-    const m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(e.start || ''), D = GR.d;
-    const mesAba = D.ano * 12 + D.mes, mesEv = m ? (+m[3]) * 12 + (+m[2] - 1) : mesAba;
-    ini = mesEv < mesAba ? 0 : mesEv > mesAba ? 99 : (m ? +m[1] : 99); fim = ini;
-  }
+  const di = grDt(e.start), df = grDt(e.end) || di;
+  if (di) { ini = di.getTime(); fim = df.getTime(); }
+  else if (e.ativos && e.ativos.length) { const D = GR.d; ini = new Date(D.ano, D.mes, Math.min(...e.ativos)).getTime(); fim = new Date(D.ano, D.mes, Math.max(...e.ativos)).getTime(); }
+  else { ini = 9e15; fim = 9e15; }   // sem data: no fim
   return (e._ord = [ini, fim]);
 }
 function grCabecalho(extra1, extra2) {
@@ -3434,9 +3432,9 @@ function grLayoutEvento(evs) {
         let cls = '', txt = '';
         if (!c) { if (ativo && grDisp(e, r.role, dia)) { cls = 'ina'; txt = '—'; } else if (ativo) { cls = 'vaga'; txt = ed ? '＋' : 'vaga'; } }
         else if (GR_INA(k)) { cls = 'ina'; txt = '—'; }
-        else if (k.indexOf('FALTA') === 0 && !grNomes(c).length) { cls = 'falta'; txt = 'FALTA'; }
+        else if (k.indexOf('FALTA') === 0 && !grNomes(c).length) { cls = 'falta'; const nf = grFaltasN(c); txt = nf > 1 ? 'FALTA ×' + nf : 'FALTA'; }
         else if (GR_MARCA(k)) { cls = 'marca'; txt = esc(c); }
-        else { txt = c.split('/').map(x => x.trim() ? esc(x.trim()) + (grEhMot(e, x) ? ' 🚗' : '') : '').filter(Boolean).join('<br>'); if (D.conflitos.some(x => x.day === dia && grNomes(c).some(n => norm(n) === norm(x.nome)))) cls = 'conf'; }
+        else { txt = c.split('/').map(x => x.trim() ? (norm(x).indexOf('FALTA') === 0 ? '<b style="color:var(--red)">FALTA</b>' : esc(x.trim()) + (grEhMot(e, x) ? ' 🚗' : '')) : '').filter(Boolean).join('<br>'); if (D.conflitos.some(x => x.day === dia && grNomes(c).some(n => norm(n) === norm(x.nome)))) cls = 'conf'; }
         if (D.hoje === dia) cls += ' hoje';
         if (ed) cls += ' ed';
         if (GR.ops.length && grPendente(e, r, dia)) { cls += ' gpend'; txt += '<span class="gsync" title="Gravando…">⏳</span>'; }
@@ -3738,8 +3736,11 @@ function grEditar(i, j, dia) {
     <h3 style="margin:0 0 2px;font-size:16px">${esc(r.role)} · dia ${dia}</h3>
     <div class="muted" style="font-size:12px">${esc(e.nome)}${e.os ? ' · ' + esc(e.os) : ''} · ${esc(e.phases[dia - 1] || 'sem fase')}</div>
     ${nomes.length ? `<div class="chips" style="margin-top:10px">${nomes.map((n, x) => `<span class="chip">${esc(n)} <a href="#" title="${grEhMot(e, n) ? 'É motorista neste evento (toque para tirar)' : 'Marcar como motorista neste evento (registro de km)'}" style="margin-left:4px;text-decoration:none;${grEhMot(e, n) ? '' : 'filter:grayscale(1);opacity:.45'}" onclick="grMot(${i},${j},${dia},${x});return false">🚗</a> <a href="#" style="color:var(--red);margin-left:4px" onclick="grTirar(${i},${j},${dia},${x});return false">✕</a></span>`).join('')}</div><div class="muted" style="font-size:11px;margin-top:4px">🚗 = motorista no evento (registra o km de casa até o local na agenda dele)</div>` : `<div class="muted" style="margin-top:10px;font-size:13px">${cell ? 'Marcado como: ' + esc(cell) : 'Ninguém neste dia.'}</div>`}
-    <label style="margin-top:12px;display:block">Escalar técnico<input id="grNome" list="grEq" autocomplete="off" placeholder="Nome na escala ou apelido"></label>
-    <datalist id="grEq">${(D.equipe || []).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+    <div style="display:flex;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap"><span style="font-size:13px;font-weight:800;color:var(--red)">⚠ FALTA (vagas a preencher)</span>
+      <button class="btn" style="padding:6px 14px" onclick="grFaltaMudar(${i},${j},${dia},-1)">−</button><b id="grFq" style="font-size:18px;min-width:22px;text-align:center">${grFaltasN(cell)}</b><button class="btn" style="padding:6px 14px" onclick="grFaltaMudar(${i},${j},${dia},1)">＋</button></div>
+    <div class="muted" style="font-size:11px">Cada FALTA é uma vaga em aberto (FALTA/FALTA = 2). Quem você escalar ocupa uma. Também dá para digitar FALTA ou FALTA/FALTA no nome.</div>
+    <label style="margin-top:12px;display:block">Escalar técnico<input id="grNome" list="grEq" autocomplete="off" placeholder="Nome na escala, apelido ou FALTA"></label>
+    <datalist id="grEq"><option value="FALTA"><option value="FALTA/FALTA">${(D.equipe || []).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
     <label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="grTodos" style="width:auto;margin:0"> Em todos os dias de atividade do evento (${e.ativos.length})</label>
     <div id="grMsg"></div>
     <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" style="flex:1;justify-content:center" onclick="document.getElementById('grEdit').remove()">Fechar</button><button class="btn pri" style="flex:1;justify-content:center" id="grGo">Escalar</button></div></div>`;
@@ -3748,10 +3749,30 @@ function grEditar(i, j, dia) {
   setTimeout(() => { const f = document.getElementById('grNome'); if (f) f.focus(); }, 50);
   document.getElementById('grGo').onclick = () => grEscalar(i, j, dia, false);
 }
+function grFaltasN(c) { return String(c || '').split('/').filter(x => norm(x).indexOf('FALTA') === 0).length; }
+/* ⚠ FALTA: quantas vagas em aberto a marcação tem (soma à parte de quem já está escalado) */
+function grFaltaMudar(i, j, dia, delta) {
+  const r = GR.d.eventos[i].roles[j], n = Math.max(0, grFaltasN(r.cells[dia - 1]) + delta);
+  const todos = document.getElementById('grTodos'), days = todos && todos.checked ? GR.d.eventos[i].ativos.slice() : [dia];
+  const q = document.getElementById('grFq'); if (q) q.textContent = n;
+  grFaltaGravar(i, j, days, n, 0);
+}
+async function grFaltaGravar(i, j, days, qtd, somar) {
+  const D = GR.d, e = D.eventos[i], r = e.roles[j];
+  const antes = {}; days.forEach(d => { antes[d] = r.cells[d - 1]; const nomes = grNomes(r.cells[d - 1]), n = qtd != null ? qtd : grFaltasN(r.cells[d - 1]) + somar; r.cells[d - 1] = nomes.concat(Array(n).fill('FALTA')).join('/'); });
+  gradeDraw();
+  try {
+    const body = qtd != null ? { acao: 'adm_grade_falta', aba: D.aba, row: e.row, evNome: e.nome, role: r.role, days, qtd }
+      : { acao: 'adm_grade_escalar', aba: D.aba, row: e.row, evNome: e.nome, role: r.role, days, name: Array(somar).fill('FALTA').join('/') };
+    const res = await grPost(body); if (res && res.erro) throw new Error(res.erro);
+    avisar('✅ ' + r.role + ': ' + (qtd != null ? (qtd ? qtd + ' FALTA' : 'sem FALTA') : '+' + somar + ' FALTA'));
+  } catch (err) { days.forEach(d => { r.cells[d - 1] = antes[d]; }); gradeDraw(); avisar('⚠ Não gravou a FALTA: ' + (err.message || err)); }
+}
 async function grEscalar(i, j, dia, force) {
   const D = GR.d, e = D.eventos[i], r = e.roles[j], nome = document.getElementById('grNome').value.trim(), msg = document.getElementById('grMsg');
   if (!nome) { msg.innerHTML = '<div class="msg-err">Digite o nome do técnico.</div>'; return; }
   const days = document.getElementById('grTodos').checked ? e.ativos.slice() : [dia];
+  if (/^falta(\s*\/\s*falta)*$/i.test(nome)) { document.getElementById('grEdit').remove(); return grFaltaGravar(i, j, days, null, nome.split('/').length); }
   document.getElementById('grEdit').remove();
   grFazer({ tipo: 'add', aba: D.aba, row: e.row, ev: e.nome, role: r.role, name: nome.toUpperCase(), days, force: !!force });
 }
