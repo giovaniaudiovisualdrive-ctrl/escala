@@ -2099,6 +2099,124 @@ async function admFaltaTirar(i) {
   try { await admPost({ acao: 'adm_grade_remover', aba: f.aba, row: f.row, evNome: f.evNome, role: f.role, name: f.nome, days: [f.d] }); avisar('✅ ' + f.nome + ' saiu da escala de ' + f.diaBr + '.'); await admCarregar(); admDraw(); }
   catch (e) { alert(e.message || e); }
 }
+/* 📋 Colar do grupo: horários escritos no WhatsApp (texto copiado ou print) → prévia conferida com a grade → lançar */
+const GRP_ST = { novo: ['➕ Falta lançar', 'var(--amber)'], saida: ['✎ Falta a saída', 'var(--amber)'], difere: ['⚠ Diferente do registrado', 'var(--red,#e3262b)'],
+  ok: ['✓ Já registrado igual', 'var(--green,#1fbf75)'], grade: ['⚠ Não consta na grade', 'var(--red,#e3262b)'], quem: ['❓ Quem é?', 'var(--red,#e3262b)'] };
+function grupoHtml() {
+  const R = AD.grupoRes, D = AD.d;
+  const evOpt = (it) => {
+    const L = (it.evsDia && it.evsDia.length ? it.evsDia : D.eventos.map(e => ({ key: e.key, nome: e.nome + ' · ' + e.start })));
+    return `<select data-g="ev" style="width:auto;max-width:240px"><option value="">Evento…</option>${L.map(e => `<option value="${esc(e.key)}" ${it.ev && it.ev.key === e.key ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</select>`;
+  };
+  const linha = (it, i) => {
+    const st = GRP_ST[it.status] || ['', ''], trava = it.status === 'ok';
+    return `<div class="prow" data-gi="${i}" style="flex-wrap:wrap;align-items:flex-start;${trava ? 'opacity:.6' : ''}">
+      <label style="display:flex;gap:8px;align-items:flex-start;flex:1;min-width:240px;margin:0;text-transform:none;font-weight:400">
+        <input type="checkbox" data-g="sel" ${it.sel ? 'checked' : ''} ${trava ? 'disabled' : ''} style="width:auto;margin-top:4px">
+        <span><b>${esc(it.pessoa || '—')}</b> · ${esc(it.diaBr)}${it.role ? ' · ' + esc(it.role) : ''}${it.ev ? ' · ' + esc(it.ev.nome) : ''}
+          <span class="muted" style="display:block;font-size:12px">escrito: "${esc(it.escrito || '—')}"${it.autor ? ' · contato: ' + esc(it.autor) : ''}</span>
+          <span style="display:block;font-size:12px;color:${st[1]}">${st[0]}${it.reg ? ` · no sistema: ${esc(it.reg.in)} → ${esc(it.reg.out || 'sem saída')}` : ''}</span>
+          ${it.avisos.length ? `<span style="display:block;font-size:12px;color:var(--amber)">${it.avisos.map(esc).join('<br>')}</span>` : ''}
+          ${it.erro ? `<span style="display:block;font-size:12px;color:var(--red,#e3262b)">✗ ${esc(it.erro)}</span>` : ''}${it.feito ? '<span style="display:block;font-size:12px;color:var(--green,#1fbf75)">✅ Lançado</span>' : ''}</span></label>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        ${it.status === 'quem' && it.opcoes ? `<select data-g="quem" style="width:auto"><option value="">Quem é?</option>${it.opcoes.map(o => `<option ${o === it.pessoa ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>` : ''}
+        ${it.status === 'quem' && !it.opcoes ? `<input data-g="nome" value="${esc(it.pessoa || '')}" placeholder="Nome na escala" style="width:170px">` : ''}
+        ${!it.ev || it.status === 'grade' || it.status === 'quem' ? evOpt(it) : ''}
+        <input type="datetime-local" data-g="in" value="${esc(it.inIso)}" style="width:auto" ${trava ? 'disabled' : ''}>
+        <span class="muted">→</span><input type="datetime-local" data-g="out" value="${esc(it.outIso || '')}" style="width:auto" ${trava ? 'disabled' : ''}></div></div>`;
+  };
+  const nSel = R ? R.itens.filter(x => x.sel && !x.feito).length : 0;
+  return `<div class="card" style="border-color:var(--amber)"><h3 style="margin:0 0 4px;font-size:15px">📋 Colar do grupo</h3>
+    <div class="muted" style="font-size:12px;margin-bottom:6px">Copie as mensagens do grupo (ou exporte a conversa) e cole aqui. Também dá para ler prints da tela: o texto lido aparece na caixa para você conferir antes.</div>
+    <textarea id="grpTxt" rows="7" placeholder="[03:48, 05/12/2026] Armando Nando: Nando PPT&#10;03/12&#10;09:15 as 19:15&#10;04/12&#10;08:00 as 02:40" style="width:100%;font-family:monospace;font-size:12px" oninput="AD.grupoTxt=this.value">${esc(AD.grupoTxt || '')}</textarea>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center">
+      <button class="btn pri" onclick="grupoConferir()">🔎 Conferir com a grade</button>
+      <label class="btn" style="margin:0;text-transform:none;font-weight:600;cursor:pointer">🖼 Ler print(s)<input type="file" accept="image/*" multiple style="display:none" onchange="grupoPrints(this.files)"></label>
+      <button class="btn" onclick="AD.grupoTxt='';AD.grupoRes=null;admDraw()">Limpar</button>
+      <span id="grpSt" class="muted" style="font-size:12px">${esc(AD.grupoSt || '')}</span></div>
+    ${R ? `<div style="margin-top:10px">${R.itens.length ? R.itens.map(linha).join('') : '<div class="muted">Nada encontrado.</div>'}</div>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn pri" ${nSel ? '' : 'disabled'} onclick="grupoLancar()">✅ Lançar selecionados (${nSel})</button>
+      <span class="muted" style="font-size:12px;align-self:center">Marcados: o que falta lançar e saídas que faltam. Os diferentes ficam desmarcados para você decidir.</span></div>` : ''}</div>`;
+}
+document.addEventListener('change', ev => {   // edições na prévia do grupo
+  const row = ev.target.closest && ev.target.closest('[data-gi]'); if (!row || !AD.grupoRes) return;
+  const it = AD.grupoRes.itens[+row.dataset.gi], k = ev.target.dataset.g; if (!it || !k) return;
+  if (k === 'sel') it.sel = ev.target.checked;
+  else if (k === 'in') it.inIso = ev.target.value;
+  else if (k === 'out') it.outIso = ev.target.value;
+  else if (k === 'quem' || k === 'nome') { it.pessoa = ev.target.value.trim().toUpperCase(); it.sel = !!it.pessoa && !!it.ev; }
+  else if (k === 'ev') { const e = AD.d.eventos.find(x => x.key === ev.target.value); it.ev = e ? { key: e.key, nome: e.nome } : null; it.sel = !!it.ev && !!it.pessoa; }
+  const b = document.querySelector('[onclick="grupoLancar()"]'); if (b) { const n = AD.grupoRes.itens.filter(x => x.sel && !x.feito).length; b.disabled = !n; b.textContent = '✅ Lançar selecionados (' + n + ')'; }
+});
+async function grupoConferir() {
+  const t = (document.getElementById('grpTxt') || {}).value || AD.grupoTxt || '';
+  AD.grupoTxt = t;
+  if (!t.trim()) return alert('Cole as mensagens do grupo primeiro.');
+  const st = document.getElementById('grpSt'); if (st) st.textContent = '🔎 Conferindo…';
+  try {
+    const r = await admPost({ acao: 'adm_grupo_conferir', texto: t });
+    r.itens.forEach(x => { x.sel = (x.status === 'novo' || x.status === 'saida') && !!x.ev && !!x.pessoa; });
+    AD.grupoRes = r; AD.grupoSt = r.mensagens + ' mensagem(ns) · ' + r.itens.length + ' dia(s) de trabalho';
+  } catch (e) { AD.grupoSt = ''; alert(e.message || e); }
+  admDraw();
+}
+async function grupoLancar() {
+  const L = AD.grupoRes.itens.filter(x => x.sel && !x.feito);
+  if (!L.length) return;
+  if (!confirm('Lançar ' + L.length + ' horário(s) do grupo?\n\n' + L.map(x => '• ' + x.pessoa + ' ' + x.diaBr + ': ' + x.inIso.slice(11) + ' → ' + (x.outIso ? x.outIso.slice(11) : 'sem saída')).join('\n'))) return;
+  let ok = 0;
+  for (const x of L) {
+    x.erro = '';
+    try {
+      if (!x.pessoa || !x.ev) throw new Error('Escolha a pessoa e o evento.');
+      if (x.reg) await admPost({ acao: 'adm_editar', id: x.reg.id, nome: x.pessoa, role: x.reg.role || x.role || '', inIso: x.inIso, outIso: x.outIso || '', almoco: x.reg.alm, janta: x.reg.jan, obs: x.reg.obs });
+      else await admPost({ acao: 'adm_novo', evento: x.ev.key, nome: x.pessoa, role: x.role || '', inIso: x.inIso, outIso: x.outIso || '', obs: 'Do grupo do WhatsApp' + (x.autor ? ' (' + x.autor + ')' : '') });
+      x.feito = true; x.sel = false; ok++;
+    } catch (e) { x.erro = e.message || String(e); }
+  }
+  AD.grupoSt = '✅ ' + ok + ' lançado(s)' + (ok < L.length ? ' · ' + (L.length - ok) + ' com erro' : '');
+  await admCarregar(); admDraw();
+}
+/* print da tela → texto (lido no próprio navegador); o texto vai para a caixa para conferir */
+async function grupoPrints(files) {
+  if (!files || !files.length) return;
+  const st = document.getElementById('grpSt');
+  const diz = m => { AD.grupoSt = m; const s = document.getElementById('grpSt'); if (s) s.textContent = m; };
+  try {
+    if (!window.Tesseract) {
+      diz('⏳ Carregando o leitor de print (só na primeira vez)…');
+      await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'; s.onload = ok; s.onerror = () => no(new Error('Não consegui carregar o leitor de print. Confira a internet.')); document.head.appendChild(s); });
+    }
+    const textos = [];
+    for (let i = 0; i < files.length; i++) {
+      diz('🖼 Lendo print ' + (i + 1) + ' de ' + files.length + '…');
+      const cv = await grupoPreparar(files[i]);
+      const r = await Tesseract.recognize(cv, 'por');
+      textos.push(String(r.data.text || '').replace(/\n{3,}/g, '\n\n').trim());
+    }
+    const atual = (document.getElementById('grpTxt') || {}).value || AD.grupoTxt || '';
+    AD.grupoTxt = (atual.trim() ? atual.trim() + '\n-----\n' : '') + textos.join('\n-----\n');
+    diz('✅ Print lido. Confira o texto (a leitura pode errar um número) e clique em Conferir.');
+    admDraw();
+  } catch (e) { diz(''); alert(e.message || e); }
+}
+/** aumenta e clareia o print (WhatsApp escuro vira texto preto no branco) para a leitura acertar mais */
+function grupoPreparar(file) {
+  return new Promise((ok, no) => {
+    const img = new Image(), u = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = img.width < 1400 ? 2 : 1, cv = document.createElement('canvas'); cv.width = img.width * k; cv.height = img.height * k;
+      const c = cv.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(img, 0, 0, cv.width, cv.height);
+      const d = c.getImageData(0, 0, cv.width, cv.height), p = d.data; let soma = 0;
+      for (let i = 0; i < p.length; i += 4) soma += (p[i] + p[i + 1] + p[i + 2]) / 3;
+      const escuro = soma / (p.length / 4) < 128;
+      for (let i = 0; i < p.length; i += 4) { let v = (p[i] * .3 + p[i + 1] * .59 + p[i + 2] * .11); if (escuro) v = 255 - v; v = v > 170 ? 255 : v < 90 ? 0 : v; p[i] = p[i + 1] = p[i + 2] = v; }
+      c.putImageData(d, 0, 0); URL.revokeObjectURL(u); ok(cv);
+    };
+    img.onerror = () => no(new Error('Não consegui abrir a imagem.'));
+    img.src = u;
+  });
+}
 /* 🤖 registros de quem não está na grade daquele evento/dia (ex.: substituição) */
 function naoGradeHtml(D) {
   const L = window.ANG = D.naoGrade || [];
@@ -2512,13 +2630,14 @@ function admDraw() {
         <select id="fEv" style="flex:1;min-width:200px"><option value="">Todos os eventos</option>${evs.map(e => `<option value="${esc(e.key)}" ${e.key === AD.ev ? 'selected' : ''}>${esc(e.nome)} · ${esc(e.start)}</option>`).join('')}</select>
         <input id="fQ" placeholder="Buscar nome…" value="${esc(AD.q)}" style="flex:1;min-width:160px">
       </div>
-      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn pri" onclick="admEditar()">➕ Lançar registro</button><button class="btn" onclick="AD.verGrade=!AD.verGrade;admDraw()">🤖 Conferir registros com a grade${(D.naoGrade || []).length ? ' <b style="color:var(--amber)">(' + D.naoGrade.length + ')</b>' : ' ✓'}</button><button class="btn" onclick="admCsv()">⬇ Baixar planilha (filtro atual)</button><button class="btn" onclick="admCarregar().then(admDraw)">↻ Atualizar</button></div></div>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn pri" onclick="admEditar()">➕ Lançar registro</button><button class="btn" onclick="AD.verGrade=!AD.verGrade;admDraw()">🤖 Conferir registros com a grade${(D.naoGrade || []).length ? ' <b style="color:var(--amber)">(' + D.naoGrade.length + ')</b>' : ' ✓'}</button><button class="btn" onclick="AD.verGrupo=!AD.verGrupo;admDraw()">📋 Colar do grupo</button><button class="btn" onclick="admCsv()">⬇ Baixar planilha (filtro atual)</button><button class="btn" onclick="admCarregar().then(admDraw)">↻ Atualizar</button></div></div>
       <div class="card"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:14px">📅 Lançamentos a partir de</b>
         <input type="date" id="lancIni" value="${esc(D.lancInicio || '')}" style="width:auto">
         <button class="btn pri" style="padding:6px 12px" onclick="admLancInicio(false)">Salvar</button>${D.lancInicio ? `<button class="btn" style="padding:6px 12px" onclick="admLancInicio(true)">Limpar</button>` : ''}</div>
         <div class="muted" style="font-size:12px;margin-top:6px">${D.lancInicio
           ? `Dias antes de <b>${esc(D.lancInicio.split('-').reverse().join('/'))}</b> ficam ocultos e sem aviso de falta de registro (no ADM e para os técnicos). ${D.lancAntigos ? `Mostrando também os anteriores. <button class="btn" style="padding:4px 10px;font-size:12px" onclick="admAntigos(false)">Ocultar anteriores</button>` : (D.lancAntes ? `${D.lancAntes} registro(s) anterior(es) oculto(s). <button class="btn" style="padding:4px 10px;font-size:12px" onclick="admAntigos(true)">Mostrar ocultos</button>` : '')}`
           : 'Defina a data em que os lançamentos passam a valer: o que for anterior fica oculto e para de gerar aviso de falta.'}</div></div>
+      ${AD.verGrupo ? grupoHtml() : ''}
       ${AD.verGrade ? naoGradeHtml(D) : ''}
       ${(() => {
         const qn = (AD.q || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
