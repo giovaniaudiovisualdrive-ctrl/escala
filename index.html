@@ -3046,6 +3046,33 @@ async function initCadastro() {
     aviso: D.preenchido ? `<div class="card" style="border-color:var(--accent)"><b>✅ Você já enviou o cadastro em ${esc(D.preenchido)}.</b><div class="muted" style="font-size:13px">Se precisar corrigir, preencha de novo e envie: os dados novos substituem os anteriores.</div></div>` : '',
     enviar: async dados => (await apiPost({ acao: 'cad_enviar', cd: CADR, dados })).msg });
 }
+/* ----- primeira vez na Base Técnica (?n=): link aberto que vai na mensagem do grupo do evento; cria o cadastro e abre o formulário ----- */
+const NVG = new URLSearchParams(location.search).get('n') || '';
+function initNovoGrupo() {
+  document.title = 'Cadastro · primeira vez';
+  const app = document.getElementById('app'); document.getElementById('load').style.display = 'none';
+  app.innerHTML = `<header>${logoHtml()}<div><h1>Bem-vindo à Base Técnica!</h1><div class="sub">Cadastro de quem vai trabalhar pela primeira vez</div></div></header>
+    <div class="card"><h3 style="margin:0 0 6px">🆕 Primeira vez trabalhando com a gente?</h3>
+      <div class="muted" style="font-size:13px">Digite o seu nome e o seu celular para começar. Na próxima tela você preenche os seus dados, documentos e o PIX para o pagamento. Os dados ficam só com a administração.</div>
+      <div class="pm" style="position:static;display:block;background:none;padding:0">
+        <label>Nome completo<input id="nvN" autocomplete="name" autocapitalize="words" placeholder="Ex.: João Pedro da Silva"></label>
+        <label>Celular (WhatsApp)<input id="nvT" type="tel" inputmode="tel" autocomplete="tel" placeholder="(11) 99999-8888"></label></div>
+      <div id="nvMsg"></div>
+      <button class="btn pri" id="nvGo" style="width:100%;justify-content:center;margin-top:12px;font-size:17px;padding:14px">Começar o meu cadastro</button></div>
+    <div class="foot">Já trabalhou com a gente? Você não precisa fazer de novo: use a sua agenda.</div>`;
+  mascara(document.getElementById('nvT'), 'tel');
+  const msg = (t, ok) => { document.getElementById('nvMsg').innerHTML = t ? `<div class="${ok ? 'qrok' : 'msg-err'}" style="margin-top:10px">${ok ? '' : '⚠ '}${esc(t)}</div>` : ''; };
+  document.getElementById('nvGo').onclick = async () => {
+    const b = document.getElementById('nvGo'), nome = document.getElementById('nvN').value.trim(), tel = document.getElementById('nvT').value;
+    if (nome.length < 3) return msg('Digite o seu nome.');
+    if (soDig(tel).length < 10) return msg('Digite o celular com DDD.');
+    b.disabled = true; b.textContent = 'Abrindo…'; msg('');
+    try { const r = await apiPost({ acao: 'cad_grupo', n: NVG, nome, tel });
+      if (r.r) { location.href = location.pathname + '?r=' + encodeURIComponent(r.r); return; }
+      b.disabled = false; b.textContent = 'Começar o meu cadastro'; msg(r.msg || 'Pronto.', true); }
+    catch (e) { b.disabled = false; b.textContent = 'Começar o meu cadastro'; msg(e.semRede ? 'Sem internet agora. Tente de novo.' : (e.message || e)); }
+  };
+}
 /* técnico: "Meus dados" pela agenda (mesmo link de sempre) */
 async function abrirMeusDados() {
   const app = document.getElementById('app'), antes = window.scrollY;
@@ -4348,6 +4375,9 @@ setTimeout(atualizarVisual, 1200);
 if (CADR) {
   aplicarTema();
   initCadastro();
+} else if (NVG) {
+  aplicarTema();
+  initNovoGrupo();
 } else if (SEMPARAM) {
   aplicarTema();
   initLogin();
