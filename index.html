@@ -2245,10 +2245,20 @@ async function impArquivo(file) {
     const abas = /\.csv$/i.test(file.name) ? [{ nome: file.name.replace(/\.csv$/i, ''), linhas: lerCsv(await file.text()) }] : await lerXlsxAbas(await file.arrayBuffer());
     const varias = abas.length > 1, cols = [], vistos = {};
     IMP.abas = abas.map(a => {
-      const rows = a.linhas;
+      /* só as colunas A, B e C (nome, apelido/contato, celular): o resto da planilha é ignorado */
+      const rows = a.linhas.map(r => [0, 1, 2].map(j => String(r[j] == null ? '' : r[j])));
       let h = rows.findIndex((r, i) => i < 15 && r.filter(c => impAdivinhar(c)).length >= 2);
-      if (h < 0) h = 0;
-      const cab = (rows[h] || []).map(c => String(c || '').trim());
+      let cab;
+      if (h < 0) {
+        // sem títulos reconhecidos: decide pelo conteúdo (número de celular → celular; 1º texto → nome; 2º texto → apelido)
+        const amostra = rows.filter(r => r.some(c => c.trim())).slice(0, 40), tit = ['NOME', 'APELIDO', 'NOME NO CONTATO (WHATSAPP)'];
+        let txt = 0; cab = [0, 1, 2].map(j => { const vs = amostra.map(r => r[j].trim()).filter(Boolean); if (!vs.length) return '';
+          const tel = vs.filter(v => /^[\d\s()+.-]{8,}$/.test(v) && v.replace(/\D/g, '').length >= 10 && v.replace(/\D/g, '').length <= 13).length;
+          return tel >= vs.length * .6 ? 'CELULAR' : tit[txt++] || ''; });
+        // a 1ª linha preenchida é um título (não reconhecido) se a coluna do celular não tem número nela
+        const primeira = rows.findIndex(r => r.some(c => c.trim())), jt = cab.indexOf('CELULAR');
+        h = primeira >= 0 && jt >= 0 && rows[primeira][jt].replace(/\D/g, '').length < 8 ? primeira : -1;
+      } else cab = rows[h].map(c => String(c || '').trim());
       cab.forEach(c => { const k = norm(c); if (k && !vistos[k]) { vistos[k] = 1; cols.push(c); } });
       const linhas = rows.slice(h + 1).map((r, i) => ({ r, n: h + i + 2 })).filter(x => x.r.some(c => String(c).trim()));
       return { nome: a.nome, cab, linhas, equipe: impEquipeDeAba(a.nome, varias), usar: linhas.length > 0 };
@@ -2479,7 +2489,7 @@ function admDraw() {
       </div>
     ${pendCadHtml(D.pendCad || [])}
     <div class="card"><h3 style="margin:0 0 6px;font-size:15px">📥 Importar técnicos de um Excel</h3>
-      <div class="muted" style="font-size:12px">Escolha o arquivo (.xlsx ou .csv). <b>Uma aba por setor</b> (SOM, LUZ, VÍDEO PPT…): cada aba vira a equipe de quem está nela. O app reconhece as colunas pelo título: nome, apelido, CPF, RG, telefone, e-mail, nascimento, PIX, endereço, função e cachê (também aceita uma coluna por função, com o valor de cada uma). Quem já tem cadastro (mesmo CPF, celular ou nome) só recebe o que estiver faltando; quem não tem vira cadastro novo.</div>
+      <div class="muted" style="font-size:12px">Escolha o arquivo (.xlsx ou .csv). <b>Uma aba por setor</b> (SOM, LUZ, VÍDEO PPT…): cada aba vira a equipe de quem está nela. O app lê <b>só as colunas A, B e C</b> de cada aba (nome, apelido ou nome no contato do WhatsApp, e celular), pelo título ou, sem título, pelo conteúdo. As outras colunas são ignoradas. Quem já tem cadastro (mesmo CPF, celular ou nome) só recebe o que estiver faltando; quem não tem vira cadastro novo.</div>
       <input type="file" id="impArq" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="margin-top:10px">
       <div id="impBox"></div></div>
     ${window.ACAD.length ? `<div class="card"><h3 style="margin:0 0 6px;font-size:15px">🗂 Banco de técnicos <span class="muted" style="font-size:12px;font-weight:400">(${window.ACAD.length})</span></h3>
