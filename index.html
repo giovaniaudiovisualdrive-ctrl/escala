@@ -2046,6 +2046,35 @@ function prepararIcone(f) {
     rd.readAsDataURL(f);
   });
 }
+/* 🗑 quem estava na escala mas não trabalhou: sai da escala daquele dia (e da lista de pendências) */
+async function admFaltaTirar(i) {
+  const f = window.AFL[i];
+  if (!confirm('Tirar ' + f.nome + ' da escala de ' + f.evento + ' no dia ' + f.diaBr + ' (' + f.role + ')?\n\nUse quando a pessoa não trabalhou (foi substituída). O dia sai da lista de pendências.')) return;
+  try { await admPost({ acao: 'adm_grade_remover', aba: f.aba, row: f.row, evNome: f.evNome, role: f.role, name: f.nome, days: [f.d] }); avisar('✅ ' + f.nome + ' saiu da escala de ' + f.diaBr + '.'); await admCarregar(); admDraw(); }
+  catch (e) { alert(e.message || e); }
+}
+/* 🤖 registros de quem não está na grade daquele evento/dia (ex.: substituição) */
+function naoGradeHtml(D) {
+  const L = window.ANG = D.naoGrade || [];
+  if (!L.length) return `<div class="card" style="border-color:var(--green,#1fbf75)"><b>🤖 ✓ Todos os registros dos últimos dias batem com a grade.</b><div class="muted" style="font-size:12px">Conferido sozinho cada vez que esta tela carrega.</div></div>`;
+  return `<div class="card" style="border-color:var(--amber)"><h3 style="margin:0 0 4px;font-size:15px">🤖 Registros que não constam na grade · ${L.length}</h3>
+    <div class="muted" style="font-size:12px;margin-bottom:6px">A pessoa registrou horário, mas não está na escala desse evento nesse dia (técnico substituído, nome diferente ou esquecido na grade). Ponha na grade se trabalhou, ou exclua o registro.</div>
+    ${L.map((x, i) => `<div class="prow" style="flex-wrap:wrap"><div class="g" style="flex-basis:100%"><b>${esc(x.nome)} · ${esc(x.diaBr)}</b><span class="muted" style="font-size:12px">${esc(x.evento)}${x.role ? ' · ' + esc(x.role) : ''} · ${esc(x.in)}${x.out ? ' → ' + esc(x.out) : ' (sem saída)'}</span>
+      <span style="display:block;font-size:12px;color:var(--amber)">⚠ Não consta na grade · na grade desse dia: ${esc(x.escalados.join(', ') || 'ninguém')}</span></div>
+      ${x.aba && x.funcoes.length ? `<select id="ngF${i}" style="width:auto;max-width:200px">${x.funcoes.map(f => `<option ${norm(f) === norm(x.role) ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select><button class="btn" onclick="naoGradePor(${i})">➕ Pôr na grade</button>` : ''}
+      <button class="btn" style="color:var(--red,#e3262b);border-color:var(--red,#e3262b)" onclick="naoGradeExcluir(${i})">🗑 Excluir registro</button></div>`).join('')}</div>`;
+}
+async function naoGradePor(i) {
+  const x = window.ANG[i], role = document.getElementById('ngF' + i).value;
+  try { await admPost({ acao: 'adm_grade_escalar', aba: x.aba, row: x.row, evNome: x.evNome, role, name: x.nome, days: [x.d], force: true }); avisar('✅ ' + x.nome + ' na grade (' + role + ', ' + x.diaBr + ').'); await admCarregar(); admDraw(); }
+  catch (e) { alert(e.message || e); }
+}
+async function naoGradeExcluir(i) {
+  const x = window.ANG[i];
+  if (!confirm('Excluir o registro de ' + x.nome + ' (' + x.evento + ', ' + x.diaBr + ')?\nEle vai para a Lixeira (dá para restaurar).')) return;
+  try { await admPost({ acao: 'adm_excluir', id: x.id }); avisar('Registro excluído (está na Lixeira).'); await admCarregar(); admDraw(); }
+  catch (e) { alert(e.message || e); }
+}
 function admFalta(i) {
   const f = window.AFL[i];
   if (f.falta === 'saida') { const r = AD.d.registros.find(x => x.id === f.id); if (r) return admEditar(r); }
@@ -2437,13 +2466,14 @@ function admDraw() {
         <select id="fEv" style="flex:1;min-width:200px"><option value="">Todos os eventos</option>${evs.map(e => `<option value="${esc(e.key)}" ${e.key === AD.ev ? 'selected' : ''}>${esc(e.nome)} · ${esc(e.start)}</option>`).join('')}</select>
         <input id="fQ" placeholder="Buscar nome…" value="${esc(AD.q)}" style="flex:1;min-width:160px">
       </div>
-      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn pri" onclick="admEditar()">➕ Lançar registro</button><button class="btn" onclick="admCsv()">⬇ Baixar planilha (filtro atual)</button><button class="btn" onclick="admCarregar().then(admDraw)">↻ Atualizar</button></div></div>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn pri" onclick="admEditar()">➕ Lançar registro</button><button class="btn" onclick="AD.verGrade=!AD.verGrade;admDraw()">🤖 Conferir registros com a grade${(D.naoGrade || []).length ? ' <b style="color:var(--amber)">(' + D.naoGrade.length + ')</b>' : ' ✓'}</button><button class="btn" onclick="admCsv()">⬇ Baixar planilha (filtro atual)</button><button class="btn" onclick="admCarregar().then(admDraw)">↻ Atualizar</button></div></div>
       <div class="card"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:14px">📅 Lançamentos a partir de</b>
         <input type="date" id="lancIni" value="${esc(D.lancInicio || '')}" style="width:auto">
         <button class="btn pri" style="padding:6px 12px" onclick="admLancInicio(false)">Salvar</button>${D.lancInicio ? `<button class="btn" style="padding:6px 12px" onclick="admLancInicio(true)">Limpar</button>` : ''}</div>
         <div class="muted" style="font-size:12px;margin-top:6px">${D.lancInicio
           ? `Dias antes de <b>${esc(D.lancInicio.split('-').reverse().join('/'))}</b> ficam ocultos e sem aviso de falta de registro (no ADM e para os técnicos). ${D.lancAntigos ? `Mostrando também os anteriores. <button class="btn" style="padding:4px 10px;font-size:12px" onclick="admAntigos(false)">Ocultar anteriores</button>` : (D.lancAntes ? `${D.lancAntes} registro(s) anterior(es) oculto(s). <button class="btn" style="padding:4px 10px;font-size:12px" onclick="admAntigos(true)">Mostrar ocultos</button>` : '')}`
           : 'Defina a data em que os lançamentos passam a valer: o que for anterior fica oculto e para de gerar aviso de falta.'}</div></div>
+      ${AD.verGrade ? naoGradeHtml(D) : ''}
       ${(() => {
         const qn = (AD.q || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
         const fs = (D.faltas || []).filter(f => (!AD.ev || f.key === AD.ev) && (!qn || f.nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(qn)));
@@ -2453,7 +2483,7 @@ function admDraw() {
           <div class="muted" style="font-size:12px;margin-bottom:6px">Cada dia escalado tem o seu check-in e check-out. Aqui aparece quem estava na escala e ainda não fechou o dia (até ${D.cfg.prazoH ? Math.min(30, Math.max(7, Math.ceil(D.cfg.prazoH / 24))) : 30} dias para trás).</div>
           ${fs.map((f, i) => `<div class="prow"><div class="g"><b>${esc(f.nome)} · ${esc(f.diaBr)}</b><span class="muted" style="font-size:12px">${esc(f.evento)}${f.role ? ' · ' + esc(f.role) : ''}</span>
             <span style="display:block;font-size:12px;color:var(--amber)">${f.falta === 'saida' ? 'Falta a saída (entrada ' + esc(f.in) + ')' : 'Falta entrada e saída'}</span></div>
-            <button class="btn" onclick="admFalta(${i})">${f.falta === 'saida' ? '✎ Pôr saída' : '➕ Lançar'}</button></div>`).join('')}</div>`;
+            <button class="btn" onclick="admFalta(${i})">${f.falta === 'saida' ? '✎ Pôr saída' : '➕ Lançar'}</button>${f.falta !== 'saida' && f.aba ? `<button class="btn" title="Não trabalhou: tirar da escala deste dia" style="color:var(--red,#e3262b);border-color:var(--red,#e3262b)" onclick="admFaltaTirar(${i})">🗑</button>` : ''}</div>`).join('')}</div>`;
       })()}
       ${D.regsOcultos ? `<div class="muted" style="font-size:12px;margin:0 0 10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">🗂 Mostrando os registros dos últimos ${D.regsDias} dias (mais os sem saída e os aguardando conferência). ${D.regsOcultos} mais antigo(s) não carregado(s), para o app abrir rápido. <button class="btn" id="admTodosB" style="padding:5px 10px;font-size:12px" onclick="admTodos()">Carregar todos</button></div>` : ''}
       <div class="card"><h3 style="margin:0 0 6px;font-size:15px">Totais ${AD.ev ? 'do evento' : ''} · ${regs.length} registro(s)</h3>
