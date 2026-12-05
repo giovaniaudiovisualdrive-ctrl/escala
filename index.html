@@ -366,7 +366,7 @@ function mv(n) { const [y, m] = S.month.split('-').map(Number); const d = new Da
 const EV = new URLSearchParams(location.search).get('e') || '';
 /* 🧪 link de teste da ADM: mesma tela e mesmas regras do participante, mas o servidor não grava nada */
 const TESTE = new URLSearchParams(location.search).get('teste') || '';
-const TESTE_OK = ['checkin', 'checkout', 'alerta_inscrever', 'alerta_sair', 'alerta_teste'];   // simulados pelo servidor; o resto nem sai do celular
+const TESTE_OK = ['quem_sou', 'checkin', 'checkout', 'alerta_inscrever', 'alerta_sair', 'alerta_teste'];   // simulados pelo servidor; o resto nem sai do celular
 if (TESTE) ((f) => document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', f) : f())(() => {
   const b = document.createElement('div'); b.id = 'testeFaixa';
   b.style.cssText = 'position:sticky;top:0;z-index:50;background:#f59e0b;color:#1a1200;font-weight:800;text-align:center;padding:7px 10px;font-size:13px';
@@ -992,7 +992,7 @@ function abrirPonto(o) {
     ${o.dia ? `<div class="qrok" style="margin:12px 0 0;${o.dia < hojeL ? 'background:rgba(245,184,61,.15);color:var(--amber)' : ''}">📅 Dia ${diaBr(o.dia)}${o.dia === hojeL ? ' (hoje)' : ''}</div>` : ''}
     ${passado ? '<div class="muted" style="font-size:12px;margin-top:6px">Dia que já passou: coloque a entrada e, se já terminou, a saída desse dia. Cada dia tem o seu registro.</div>' : ''}
     ${o.acao === 'checkout' && o.abertos && o.abertos.length ? `<label>Seu check-in<select id="pAb"><option value="">Selecione seu nome…</option>${o.abertos.map(a => `<option value="${esc(a.id)}" ${a.id === o.id ? 'selected' : ''}>${esc(a.nome)} · entrada ${esc(a.in)}</option>`).join('')}<option value="__outro">Meu nome não está na lista</option></select></label>` : ''}
-    ${o.pedirNome ? `<label id="pNomeL" ${o.acao === 'checkout' && o.abertos && o.abertos.length ? 'style="display:none"' : ''}>Seu nome completo <span style="text-transform:none;font-weight:400">(nome e sobrenome, igual ao cadastro)</span><input id="pNome" value="${esc(o.nome || lsGet('ponto_nome') || '')}" autocomplete="name" autocapitalize="characters" placeholder="Ex.: MARCELO DA SILVA SANTOS"></label>` : ''}
+    ${o.pedirNome ? `<label id="pNomeL" ${o.acao === 'checkout' && o.abertos && o.abertos.length ? 'style="display:none"' : ''}>Seu nome completo <span style="text-transform:none;font-weight:400">(nome e sobrenome, ou o apelido do cadastro)</span><input id="pNome" value="${esc(o.nome || lsGet('ponto_nome') || '')}" autocomplete="name" autocapitalize="characters" placeholder="Ex.: MARCELO DA SILVA SANTOS"></label><label id="pTelL" ${o.acao === 'checkout' && o.abertos && o.abertos.length ? 'style="display:none"' : ''}>Seu celular (WhatsApp) <span style="text-transform:none;font-weight:400">(com DDD, para conferir que é você)</span><input id="pTel" type="tel" inputmode="tel" autocomplete="tel" value="${esc(lsGet('ponto_tel') || '')}" placeholder="11 99999-0000"></label>` : ''}
     ${o.acao === 'checkin' ? `<label>Sua função<input id="pRole" list="dlFun" value="${esc(o.role || lsGet('ponto_funcao') || '')}" placeholder="Ex.: LED, PPT, VMIX, APOIO" autocapitalize="characters"></label>
       <datalist id="dlFun">${['COORDENADOR', 'PPT', 'RESOLUME', 'PROCESSAMENTO', 'PROCESSAMENTO/RESOLUME', 'VMIX', 'ZOOM/TEAMS/G.MEET', 'MEDIA DESK', 'SOM', 'MICROFONISTA', 'ROADIE', 'TÉCNICO AV (ÁUDIO E VÍDEO)', 'ASSIST. TÉCNICO SOM', 'LUZ', 'ASSIST. TÉCNICO LUZ', 'MONTADOR DE PALCO', 'CARREGADOR', 'APOIO', 'OPERADOR CAMERA', 'LED', 'TV E APOIO', 'ASSISTENTE TÉCNICO'].map(x => `<option value="${x}">`).join('')}</datalist>` : ''}
     ${o.motorista ? '<div class="qrok" style="margin:12px 0 0;background:rgba(245,184,61,.15);color:var(--amber)">Use quando você estiver dirigindo a trabalho, levando a equipe. Não precisa de QR Code.</div>' : ''}
@@ -1014,7 +1014,7 @@ function abrirPonto(o) {
     ids.forEach(i => { const x = document.getElementById(i); if (x && vals[i] != null) x.value = vals[i]; });
   };
   const ab = document.getElementById('pAb');
-  if (ab) ab.onchange = () => { document.getElementById('pNomeL').style.display = ab.value === '__outro' ? '' : 'none'; };
+  if (ab) ab.onchange = () => { ['pNomeL', 'pTelL'].forEach(i => { const x = document.getElementById(i); if (x) x.style.display = ab.value === '__outro' ? '' : 'none'; }); };
   document.getElementById('pGo').onclick = async () => {
     const msg = document.getElementById('pMsg'), go = document.getElementById('pGo');
     const hr = document.getElementById('pHora'), rl = document.getElementById('pRole');
@@ -1029,7 +1029,30 @@ function abrirPonto(o) {
     if (rl) lsSet('ponto_funcao', body.role);
     if (ab && ab.value && ab.value !== '__outro') { body.id = ab.value; body.nome = (o.abertos.find(a => a.id === ab.value) || {}).nome || ''; }
     else if (ab && !ab.value) { msg.innerHTML = '<div class="msg-err">Selecione o seu nome na lista.</div>'; return; }
-    else if (o.pedirNome) { body.nome = document.getElementById('pNome').value.replace(/\s+/g, ' ').trim(); if (!nomeCompleto(body.nome)) { msg.innerHTML = '<div class="msg-err">Digite seu nome completo (nome e sobrenome). Ex.: MARCELO DA SILVA SANTOS</div>'; document.getElementById('pNome').focus(); return; } lsSet('ponto_nome', body.nome); }
+    else if (o.pedirNome) {
+      body.nome = document.getElementById('pNome').value.replace(/\s+/g, ' ').trim();
+      const tel = (document.getElementById('pTel') || {}).value || '';
+      if (body.nome.length < 2) { msg.innerHTML = '<div class="msg-err">Digite seu nome completo (nome e sobrenome). Ex.: MARCELO DA SILVA SANTOS</div>'; document.getElementById('pNome').focus(); return; }
+      if (tel.replace(/\D/g, '').length < 10) { msg.innerHTML = '<div class="msg-err">Digite seu celular com DDD (ex.: 11 99999-0000).</div>'; document.getElementById('pTel').focus(); return; }
+      lsSet('ponto_tel', tel);
+      go.disabled = true; go.textContent = '🔎 Conferindo seu cadastro…'; msg.innerHTML = '';
+      let q = null;
+      try { q = await apiPost({ acao: 'quem_sou', e: body.e, nome: body.nome, tel }); }
+      catch (e) {
+        go.disabled = false; go.textContent = 'Confirmar';
+        if (!e.semRede) { msg.innerHTML = `<div class="msg-err">${esc(e.message || e)}</div>`; document.getElementById('pNome').focus(); return; }
+        // sem sinal: segue só com nome e sobrenome (o servidor confere quando a internet voltar)
+        if (!nomeCompleto(body.nome)) { msg.innerHTML = '<div class="msg-err">Sem internet para conferir o apelido. Digite seu nome completo (nome e sobrenome).</div>'; return; }
+      }
+      if (q) {
+        const r = q.tipo === 'ok' ? q : await quemConfirmar(q, msg);
+        go.disabled = false; go.textContent = 'Confirmar';
+        if (!r) { const n = document.getElementById('pNome'); n.value = ''; n.focus(); return; }
+        body.nome = r.nome; if (q.tipo !== 'ok') body.confirmou = 1; if (r.celNovo) body.celNovo = 1;
+        document.getElementById('pNome').value = r.nome;
+      }
+      lsSet('ponto_nome', body.nome);
+    }
     if (o.acao === 'checkout' || saida) {
       body.almoco = document.getElementById('pAlm').value; body.janta = document.getElementById('pJan').value;
       if (!body.almoco || !body.janta) { msg.innerHTML = '<div class="msg-err">Informe como foi o almoço e a janta.</div>'; return; }
@@ -1900,6 +1923,29 @@ function copiar(t) {
   else prompt('Copie:', t);
 }
 /* nome e sobrenome: pelo menos duas palavras de verdade (DA, DE, DO, DOS, DAS e E não contam) */
+/* 🔐 "Você é JOSÉ ARMANDO?" — o apelido (ou o celular) só vale depois que a pessoa confirma quem é */
+function quemConfirmar(q, msg) {
+  return new Promise(ok => {
+    const box = (titulo, corpo, botoes) => `<div style="margin-top:10px;padding:12px;border-radius:10px;border:1px solid var(--amber);background:rgba(245,184,61,.10)">
+      <div style="font-weight:700;margin-bottom:6px">${titulo}</div>${corpo}<div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">${botoes}</div></div>`;
+    const quem = x => `<b style="font-size:16px">${esc(x.mostra)}</b>${x.apelido ? `<div class="muted" style="font-size:12px">na escala: ${esc(x.apelido)}</div>` : ''}`;
+    const av = q.aviso ? `<div style="font-size:12px;color:var(--amber);margin-top:6px">⚠ ${esc(q.aviso)}</div>` : '';
+    if (q.tipo === 'confirmar') msg.innerHTML = box('Confirme: você é…', quem(q) + av,
+      `<button class="btn pri" data-q="s" style="justify-content:center">✅ Sim, sou eu</button><button class="btn" data-q="n" style="justify-content:center">Não sou eu</button>`);
+    else if (q.tipo === 'escolher') msg.innerHTML = box('Quem é você?', av,
+      q.opcoes.map((x, i) => `<button class="btn" data-q="${i}" style="justify-content:flex-start;text-align:left;flex-direction:column;align-items:flex-start">${quem(x)}</button>`).join('') + '<button class="btn" data-q="n" style="justify-content:center">Nenhum destes</button>');
+    else msg.innerHTML = box('Não achamos você no cadastro', `<b>${esc(q.mostra)}</b><div class="muted" style="font-size:12px;margin-top:4px">Confira se o nome e o sobrenome estão certos. Se é a sua primeira vez na equipe, pode seguir: a coordenação confere depois.</div>`,
+      `<button class="btn pri" data-q="s" style="justify-content:center">Está certo, seguir</button><button class="btn" data-q="n" style="justify-content:center">Corrigir o nome</button>`);
+    try { msg.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+    msg.querySelectorAll('[data-q]').forEach(bt => bt.onclick = () => {
+      const v = bt.dataset.q;
+      if (v === 'n') { msg.innerHTML = '<div class="msg-err">Digite seu nome completo como está no cadastro (nome e sobrenome).</div>'; return ok(null); }
+      msg.innerHTML = '';
+      if (v === 's') return ok({ nome: q.nome, celNovo: q.celNovo });
+      ok({ nome: q.opcoes[+v].nome, celNovo: !q.opcoes[+v].celOk });
+    });
+  });
+}
 function nomeCompleto(n) { return norm(n).split(' ').filter(w => w.length >= 2 && !['DA', 'DE', 'DO', 'DAS', 'DOS', 'E'].includes(w)).length >= 2; }
 function avisar(m) { document.querySelectorAll('.msg-ok.av').forEach(x => x.remove()); const t = document.createElement('div'); t.className = 'msg-ok av'; t.style.cssText = 'position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:40'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2500); }
 const mapa = s => { const m = String(s || '').match(/(-?\d+\.\d+),(-?\d+\.\d+)/); return m ? `<a href="https://www.google.com/maps?q=${m[1]},${m[2]}" target="_blank" style="text-decoration:none" title="${esc(s)}">📍</a>` : ''; };
