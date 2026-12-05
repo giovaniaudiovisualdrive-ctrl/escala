@@ -2396,6 +2396,291 @@ function pendCadCopiar() {
   copiar('*Cadastros pendentes*\n' + window.APC.map(p => '• ' + p.nome + ' — ' + p.falta.join(', ').toLowerCase()).join('\n') + '\n\nPreciso de: nome completo, CPF, RG, data de nascimento, celular, e-mail, PIX e endereço.');
 }
 
+/* ---------- 📊 Relatórios e cruzamento de dados (aba Cadastro) ---------- */
+const REL_COLS = [['nome', 'Nome na escala'], ['apelido', 'Apelido'], ['completo', 'Nome completo'], ['tel', 'Celular'], ['cpf', 'CPF'], ['rg', 'RG'], ['cnpj', 'CNPJ'],
+  ['nasc', 'Data de nascimento'], ['email', 'E-mail'], ['pix', 'PIX'], ['endereco', 'Endereço'], ['nrs', 'NRs'], ['aso', 'ASO (validade)'], ['nr10', 'NR-10 (validade)'],
+  ['nr18', 'NR-18 (validade)'], ['nr35', 'NR-35 (validade)'], ['equipe', 'Equipe / setor'], ['prioridade', 'Prioridade'], ['funcoes', 'Funções'],
+  ['caches', 'Cachês (função: valor)'], ['cachesCols', 'Cachês: uma coluna por função'], ['contato', 'Contato de emergência'], ['telEmerg', 'Tel. de emergência'], ['status', 'Situação do cadastro']];
+const REL = { aba: 'rel', dados: null, equipe: '', setor: '', ordem: 'pessoa' };
+(function () {   // ordem e colunas escolhidas ficam guardadas neste aparelho
+  const pad = ['nome', 'apelido', 'completo', 'cpf', 'rg', 'nasc', 'nrs', 'caches'];
+  let s = null; try { s = JSON.parse(localStorage.getItem('rel_cols') || 'null'); } catch (e) { s = null; }
+  const ok = Array.isArray(s) ? s.filter(x => REL_COLS.some(c => c[0] === x.k)) : null;
+  REL.cols = ok && ok.length ? ok.concat(REL_COLS.filter(c => !ok.some(x => x.k === c[0])).map(c => ({ k: c[0], on: false })))
+    : pad.map(k => ({ k, on: true })).concat(REL_COLS.filter(c => pad.indexOf(c[0]) < 0).map(c => ({ k: c[0], on: false })));
+})();
+function relGuardar() { try { localStorage.setItem('rel_cols', JSON.stringify(REL.cols)); } catch (e) { /* ignora */ } }
+const relLabel = k => (REL_COLS.find(c => c[0] === k) || [k, k])[1];
+const brl = v => (+v || 0) ? 'R$ ' + (+v).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '';
+function baixarXlsx(rows, aba, nome) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([xlsxDe(rows, aba)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  a.download = nome + ' ' + new Date().toLocaleDateString('pt-BR').replace(/\//g, '-') + '.xlsx'; a.click();
+}
+async function relDados(forcar) {
+  if (!REL.dados || forcar) REL.dados = (await admPost({ acao: 'adm_cad_relatorio' })).pessoas;
+  return REL.dados;
+}
+function relCardHtml() {
+  const tab = (k, t) => `<button class="btn ${REL.aba === k ? 'pri' : ''}" onclick="REL.aba='${k}';admDraw()">${t}</button>`;
+  let corpo = '';
+  if (REL.aba === 'rel') {
+    const eqs = REL.dados ? [...new Set(REL.dados.flatMap(p => String(p.equipe || '').split(/\s*[,;]\s*/).filter(Boolean)))].sort() : [];
+    corpo = `<div class="muted" style="font-size:12px">Marque as colunas e use as setas para pôr na ordem que quiser. A escolha fica guardada neste aparelho.</div>
+      <div id="relCols" style="margin-top:8px">${REL.cols.map((c, i) => `<div class="prow" style="padding:6px 10px;align-items:center">
+        <label style="display:flex;gap:8px;align-items:center;flex:1;margin:0;text-transform:none;font-weight:${c.on ? 700 : 400}"><input type="checkbox" ${c.on ? 'checked' : ''} onchange="REL.cols[${i}].on=this.checked;relGuardar();admDraw()" style="width:auto;margin:0">${esc(relLabel(c.k))}</label>
+        <button class="btn" style="padding:4px 10px" ${i ? '' : 'disabled'} onclick="relMover(${i},-1)" title="Subir">↑</button><button class="btn" style="padding:4px 10px" ${i < REL.cols.length - 1 ? '' : 'disabled'} onclick="relMover(${i},1)" title="Descer">↓</button></div>`).join('')}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
+        <select onchange="REL.equipe=this.value" style="width:auto"><option value="">Todas as equipes</option>${eqs.map(e => `<option ${REL.equipe === e ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select>
+        <button class="btn pri" onclick="relBaixar()">⬇ Baixar relatório (Excel)</button><span id="relSt" class="muted" style="font-size:12px"></span></div>`;
+  } else if (REL.aba === 'cache') {
+    corpo = `<div class="muted" style="font-size:12px">1) Baixe a planilha: uma linha por pessoa e função (PPT, VMIX, volume…), separada por setor. 2) Preencha a coluna <b>CACHÊ (R$)</b> de cada linha (em branco = não mexe). 3) Importe de volta: o app mostra o que vai mudar antes de gravar.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
+        <select onchange="REL.setor=this.value" style="width:auto"><option value="">Todos os setores</option>${['VÍDEO', 'ÁUDIO', 'LUZ', 'GERAL'].map(s => `<option ${REL.setor === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
+        <select onchange="REL.ordem=this.value" style="width:auto"><option value="pessoa" ${REL.ordem === 'pessoa' ? 'selected' : ''}>Agrupar por pessoa</option><option value="setor" ${REL.ordem === 'setor' ? 'selected' : ''}>Agrupar por setor</option></select>
+        <button class="btn pri" onclick="cacheBaixar()">⬇ Baixar planilha de cachês</button>
+        <label class="btn" style="margin:0;text-transform:none;font-weight:600;cursor:pointer">⬆ Importar planilha preenchida<input type="file" accept=".xlsx,.csv" style="display:none" onchange="cacheImportar(this.files[0]);this.value=''"></label>
+        <span id="relSt" class="muted" style="font-size:12px"></span></div>
+      ${REL.cacheRes ? cacheResHtml(REL.cacheRes) : ''}`;
+  } else corpo = crzHtml();
+  return `<div class="card"><h3 style="margin:0 0 6px;font-size:15px">📊 Relatórios e cruzamento de dados</h3>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${tab('rel', '📋 Relatório do banco')}${tab('cache', '💰 Planilha de cachês')}${tab('cruz', '🔀 Cruzar planilhas')}</div>${corpo}</div>`;
+}
+function relMover(i, d) { const j = i + d; if (j < 0 || j >= REL.cols.length) return; [REL.cols[i], REL.cols[j]] = [REL.cols[j], REL.cols[i]]; relGuardar(); admDraw(); }
+async function relBaixar() {
+  const st = document.getElementById('relSt'); if (st) st.textContent = '⏳ Montando…';
+  try {
+    let P = await relDados(true);
+    if (REL.equipe) P = P.filter(p => String(p.equipe || '').split(/\s*[,;]\s*/).indexOf(REL.equipe) >= 0);
+    const cols = REL.cols.filter(c => c.on).map(c => c.k);
+    if (!cols.length) throw new Error('Marque pelo menos uma coluna.');
+    const funcs = [...new Set(P.flatMap(p => p.funcoes.map(f => f.setor + '|' + f.funcao)))].sort().map(x => x.split('|')[1]);
+    const cab = [], val = [];
+    cols.forEach(k => {
+      if (k === 'cachesCols') funcs.forEach(f => { cab.push('CACHÊ ' + f); val.push(p => { const x = p.funcoes.find(y => y.funcao === f); return x ? (x.valor ? brl(x.valor) : 'sem valor') : ''; }); });
+      else if (k === 'funcoes') { cab.push('FUNÇÕES'); val.push(p => p.funcoes.map(f => f.funcao).join('; ')); }
+      else if (k === 'caches') { cab.push('CACHÊS'); val.push(p => p.funcoes.map(f => f.funcao + ': ' + (f.valor ? brl(f.valor) : '—')).join(' | ')); }
+      else { cab.push(relLabel(k).toUpperCase()); val.push(p => p[k] || ''); }
+    });
+    baixarXlsx([cab].concat(P.map(p => val.map(f => f(p)))), 'Banco de técnicos', 'Banco de técnicos' + (REL.equipe ? ' - ' + REL.equipe : ''));
+    if (st) st.textContent = '✅ ' + P.length + ' pessoa(s)';
+  } catch (e) { if (st) st.textContent = ''; alert(e.message || e); }
+}
+async function cacheBaixar() {
+  const st = document.getElementById('relSt'); if (st) st.textContent = '⏳ Montando…';
+  try {
+    const P = await relDados(true), L = [];
+    P.forEach(p => {
+      const fs = p.funcoes.filter(f => !REL.setor || String(f.setor).split(' / ').indexOf(REL.setor) >= 0);
+      fs.forEach(f => L.push([p.id, p.nome, p.completo, f.setor, f.funcao, f.valor ? String(f.valor).replace('.', ',') : '']));
+      if (!p.funcoes.length && !REL.setor) L.push([p.id, p.nome, p.completo, '', '', '']);
+    });
+    if (REL.ordem === 'setor') L.sort((a, b) => (a[3] || 'ZZ').localeCompare(b[3] || 'ZZ') || a[4].localeCompare(b[4]) || a[1].localeCompare(b[1]));
+    baixarXlsx([['ID', 'NOME NA ESCALA', 'NOME COMPLETO', 'SETOR', 'FUNÇÃO', 'CACHÊ (R$)']].concat(L), 'Cachês', 'Cachês' + (REL.setor ? ' - ' + REL.setor : ''));
+    if (st) st.textContent = '✅ ' + L.length + ' linha(s). Preencha a coluna CACHÊ (R$) e importe de volta.';
+  } catch (e) { if (st) st.textContent = ''; alert(e.message || e); }
+}
+async function cacheImportar(file) {
+  if (!file) return;
+  const st = document.getElementById('relSt'); if (st) st.textContent = '⏳ Lendo…';
+  try {
+    const abas = /\.csv$/i.test(file.name) ? [{ nome: file.name, linhas: lerCsv(await file.text()) }] : await lerXlsxAbas(await file.arrayBuffer());
+    let itens = null;
+    for (const a of abas) {
+      const h = a.linhas.findIndex((r, i) => i < 15 && r.some(c => /FUN[CÇ]/i.test(c)) && r.some(c => /CACH|VALOR/i.test(c)));
+      if (h < 0) continue;
+      const cab = a.linhas[h].map(c => norm(c)), ix = re => cab.findIndex(c => re.test(c));
+      const iId = ix(/^ID$/), iNome = ix(/NOME NA ESCALA/) >= 0 ? ix(/NOME NA ESCALA/) : ix(/NOME/), iF = ix(/FUNC/), iV = ix(/CACH|VALOR/);
+      itens = a.linhas.slice(h + 1).map((r, k) => ({ linha: h + k + 2, id: iId >= 0 ? String(r[iId] || '').trim() : '', nome: String(r[iNome] || '').trim(), funcao: String(r[iF] || '').trim(), valor: String(r[iV] == null ? '' : r[iV]).trim() }))
+        .filter(x => (x.id || x.nome) && x.funcao && x.valor);
+      break;
+    }
+    if (!itens) throw new Error('Não achei as colunas FUNÇÃO e CACHÊ. Use a planilha baixada aqui (pode mudar a ordem das linhas, não os títulos).');
+    if (!itens.length) throw new Error('Nenhuma linha com valor preenchido.');
+    const r = await admPost({ acao: 'adm_cache_lote', itens });
+    REL.cacheRes = Object.assign(r, { itens, aplicado: false }); if (st) st.textContent = '';
+    admDraw();
+  } catch (e) { if (st) st.textContent = ''; alert(e.message || e); }
+}
+function cacheResHtml(r) {
+  return `<div class="card" style="margin-top:10px;border-color:var(--amber)"><b>${r.aplicado ? '✅ ' : ''}${esc(r.msg)}</b>
+    ${r.mudancas.length ? `<div style="max-height:320px;overflow:auto;margin-top:6px">${r.mudancas.map(m => `<div style="font-size:13px;padding:3px 0;border-bottom:1px solid var(--line)">${esc(m.nome)} · <b>${esc(m.funcao)}</b>: ${esc(m.deFmt)} → <b style="color:var(--accent)">${esc(m.paraFmt)}</b></div>`).join('')}</div>` : ''}
+    ${r.ignorados.length ? `<div style="font-size:12px;color:var(--amber);margin-top:6px">${r.ignorados.map(esc).join('<br>')}</div>` : ''}
+    ${!r.aplicado && r.mudancas.length ? `<div style="display:flex;gap:8px;margin-top:8px"><button class="btn pri" onclick="cacheAplicar()">✅ Gravar ${r.mudancas.length} valor(es)</button><button class="btn" onclick="REL.cacheRes=null;admDraw()">Cancelar</button></div>` : ''}</div>`;
+}
+async function cacheAplicar() {
+  try { const r = await admPost({ acao: 'adm_cache_lote', itens: REL.cacheRes.itens, aplicar: true }); REL.cacheRes = Object.assign(r, { aplicado: true }); REL.dados = null; avisar('✅ ' + r.msg); await admCarregar(); admDraw(); }
+  catch (e) { alert(e.message || e); }
+}
+
+/* ---------- 🔀 Cruzamento de planilhas: uma completa a outra (e o banco) ---------- */
+const CRZ = { fontes: [], banco: false, res: null, esc: {}, trocarTel: true };
+const CRZ_CAMPOS = [['completo', 'NOME COMPLETO'], ['apelido', 'APELIDO / NOME NA ESCALA'], ['whats', 'NOME NO CONTATO (WHATSAPP)'], ['tel', 'CELULAR'], ['cpf', 'CPF'], ['rg', 'RG'], ['cnpj', 'CNPJ'],
+  ['nasc', 'NASCIMENTO'], ['email', 'E-MAIL'], ['pix', 'PIX'], ['endereco', 'ENDEREÇO'], ['nrs', 'NRs'], ['contato', 'CONTATO DE EMERGÊNCIA'], ['telEmerg', 'TEL. EMERGÊNCIA'], ['equipe', 'EQUIPE'], ['prioridade', 'PRIORIDADE']];
+const crzDig = v => String(v || '').replace(/\D/g, '');
+function crzTel(v) { let d = crzDig(v); if (d.length === 10 || d.length === 11) d = '55' + d; return d.length >= 12 && d.length <= 13 ? d : ''; }
+function crzTelFmt(d) { d = String(d || ''); if (!d) return ''; const n = d.slice(2); return '(' + n.slice(0, 2) + ') ' + (n.length === 11 ? n.slice(2, 7) + '-' + n.slice(7) : n.slice(2, 6) + '-' + n.slice(6)); }
+function crzNasc(v) {
+  v = String(v || '').trim(); if (!v) return '';
+  if (/^\d{4,5}(\.\d+)?$/.test(v)) { const d = new Date(Math.round((+v - 25569) * 864e5)); return d.toISOString().slice(0, 10).split('-').reverse().join('/'); }
+  let m = v.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return m[3] + '/' + m[2] + '/' + m[1];
+  m = v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/); if (m) return ('0' + m[1]).slice(-2) + '/' + ('0' + m[2]).slice(-2) + '/' + (m[3].length === 2 ? (+m[3] > 30 ? '19' : '20') + m[3] : m[3]);
+  return v;
+}
+/** valor normalizado para comparar (dois jeitos de escrever o mesmo dado contam como igual) */
+function crzChave(campo, v) {
+  if (!v) return '';
+  if (campo === 'cpf') { const d = crzDig(v); return d.length >= 9 ? d.padStart(11, '0') : ''; }
+  if (campo === 'cnpj') return crzDig(v);
+  if (campo === 'rg') return String(v).toUpperCase().replace(/[^0-9X]/g, '');
+  if (campo === 'tel' || campo === 'telEmerg') return crzTel(v);
+  if (campo === 'nasc') return crzNasc(v);
+  if (campo === 'email') return String(v).trim().toLowerCase();
+  return norm(v);
+}
+function crzBonito(campo, v) {
+  if (campo === 'tel' || campo === 'telEmerg') return crzTelFmt(crzTel(v)) || String(v);
+  if (campo === 'cpf') { const d = crzChave('cpf', v); return d.length === 11 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : String(v); }
+  if (campo === 'nasc') return crzNasc(v);
+  if (campo === 'email') return String(v).trim().toLowerCase();
+  if (['completo', 'apelido', 'contato', 'equipe', 'nrs'].indexOf(campo) >= 0) return String(v).replace(/\s+/g, ' ').trim().toUpperCase();
+  return String(v).replace(/\s+/g, ' ').trim();
+}
+async function crzArquivos(files) {
+  for (const file of files) {
+    try {
+      const abas = /\.csv$/i.test(file.name) ? [{ nome: file.name.replace(/\.csv$/i, ''), linhas: lerCsv(await file.text()) }] : await lerXlsxAbas(await file.arrayBuffer());
+      abas.forEach(a => {
+        const h = a.linhas.findIndex((r, i) => i < 15 && r.filter(c => impAdivinhar(c)).length >= 2);
+        if (h < 0) return;
+        const cab = a.linhas[h].map(c => String(c == null ? '' : c).trim());
+        const linhas = a.linhas.slice(h + 1).filter(r => r.some(c => String(c == null ? '' : c).trim()));
+        if (!linhas.length) return;
+        CRZ.fontes.push({ nome: file.name.replace(/\.(xlsx|csv)$/i, '') + (abas.length > 1 ? ' · ' + a.nome : ''), cab, linhas, map: cab.map(impAdivinhar), h });
+      });
+    } catch (e) { alert(file.name + ': ' + (e.message || e)); }
+  }
+  CRZ.res = null; admDraw();
+}
+function crzHtml() {
+  const opts = sel => IMP_CAMPOS.map(([v, l]) => `<option value="${v}" ${sel === v ? 'selected' : ''}>${l}</option>`).join('') +
+    (AD.d.opcoesFuncao || []).map(f => `<option value="f:${esc(f)}" ${sel === 'f:' + f ? 'selected' : ''}>Cachê de ${esc(f)}</option>`).join('');
+  const F = CRZ.fontes;
+  return `<div class="muted" style="font-size:12px">Junte planilhas diferentes (a antiga com RG e CPF, a nova com os celulares atuais…). O app acha a mesma pessoa pelo <b>CPF, RG, celular ou nome completo</b>, uma completa a outra e mostra o que não bate para você escolher. Depois dá para baixar a planilha cruzada e mandar tudo para o banco de técnicos.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
+      <label class="btn" style="margin:0;text-transform:none;font-weight:600;cursor:pointer">➕ Adicionar planilha(s)<input type="file" multiple accept=".xlsx,.csv" style="display:none" onchange="crzArquivos([...this.files]);this.value=''"></label>
+      <label style="display:flex;gap:6px;align-items:center;margin:0;text-transform:none;font-size:13px"><input type="checkbox" ${CRZ.banco ? 'checked' : ''} onchange="CRZ.banco=this.checked;CRZ.res=null;admDraw()" style="width:auto;margin:0"> Cruzar também com o banco de técnicos</label>
+      ${F.length ? '<button class="btn" onclick="CRZ.fontes=[];CRZ.res=null;admDraw()">Limpar</button>' : ''}</div>
+    ${F.length ? `<div class="muted" style="font-size:11px;margin-top:10px;text-transform:uppercase;letter-spacing:.5px;font-weight:700">Planilhas · de cima (mais antiga) para baixo (mais atual)</div>
+      <div class="muted" style="font-size:12px">Quando um dado não bate, o app sugere o da planilha mais de baixo. Use as setas para mudar a ordem.</div>
+      ${F.map((f, i) => `<div class="prow" style="flex-direction:column;align-items:stretch">
+        <div style="display:flex;gap:6px;align-items:center"><b style="flex:1">${i + 1}. ${esc(f.nome)}</b><span class="muted" style="font-size:12px">${f.linhas.length} linha(s)</span>
+          <button class="btn" style="padding:4px 10px" ${i ? '' : 'disabled'} onclick="crzMover(${i},-1)">↑</button><button class="btn" style="padding:4px 10px" ${i < F.length - 1 ? '' : 'disabled'} onclick="crzMover(${i},1)">↓</button><button class="btn" style="padding:4px 10px" onclick="CRZ.fontes.splice(${i},1);CRZ.res=null;admDraw()">✕</button></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${f.cab.map((c, j) => c ? `<label style="margin:0;font-size:11px;min-width:130px;flex:0 0 auto">${esc(c)}<select onchange="CRZ.fontes[${i}].map[${j}]=this.value;CRZ.res=null" style="margin:2px 0 0;padding:5px;font-size:12px;max-width:170px">${opts(f.map[j])}</select></label>` : '').join('')}</div></div>`).join('')}
+      <button class="btn pri" style="margin-top:10px" onclick="crzCruzar()">🔀 Cruzar ${F.length + (CRZ.banco ? 1 : 0)} fonte(s)</button>` : ''}
+    <div id="crzSt" class="muted" style="font-size:12px;margin-top:6px"></div>
+    ${CRZ.res ? crzResHtml() : ''}`;
+}
+function crzMover(i, d) { const j = i + d; [CRZ.fontes[i], CRZ.fontes[j]] = [CRZ.fontes[j], CRZ.fontes[i]]; CRZ.res = null; admDraw(); }
+/** linha da planilha → registro { campos, funcoes } (mesmas regras do importador) */
+function crzRegistro(f, r) {
+  const o = { campos: {}, funcoes: [] }; let funcs = [], cache = '';
+  f.cab.forEach((c, j) => {
+    const m = f.map[j]; let v = String(r[j] == null ? '' : r[j]).trim(); if (!m || !v) return;
+    if ((m === 'cpf' || m === 'tel' || m === 'telEmerg') && /e\+?\d+$/i.test(v)) v = String(Math.round(+v));
+    if (m.startsWith('f:')) { if (crzDig(v)) o.funcoes.push({ funcao: m.slice(2), valor: impValor(v) }); return; }
+    if (m === 'funcao') { funcs = funcs.concat(v.split(/[\/;,+]| E /i).map(x => x.trim().toUpperCase()).filter(Boolean)); return; }
+    if (m === 'cache') { cache = impValor(v); return; }
+    o.campos[m] = o.campos[m] ? o.campos[m] + ' ' + v : v;
+  });
+  funcs.forEach(x => o.funcoes.push({ funcao: x, valor: cache }));
+  return o;
+}
+async function crzCruzar() {
+  const st = document.getElementById('crzSt');
+  try {
+    const fontes = CRZ.fontes.map(f => ({ nome: f.nome, regs: f.linhas.map(r => crzRegistro(f, r)) }));
+    if (CRZ.banco) {
+      if (st) st.textContent = '⏳ Lendo o banco de técnicos…';
+      const P = await relDados(true);
+      fontes.unshift({ nome: 'BANCO DE TÉCNICOS', banco: true, regs: P.map(p => ({ id: p.id, campos: { completo: p.completo, apelido: p.nome, whats: p.whats, tel: p.tel, cpf: p.cpf, rg: p.rg, cnpj: p.cnpj, nasc: p.nasc, email: p.email, pix: p.pix, endereco: p.endereco, nrs: p.nrs, contato: p.contato, telEmerg: p.telEmerg, equipe: p.equipe, prioridade: p.prioridade }, funcoes: p.funcoes.map(x => ({ funcao: x.funcao, valor: x.valor ? String(x.valor) : '' })) })) });
+    }
+    // todos os registros, com a fonte (ordem = prioridade)
+    const R = []; fontes.forEach((f, fi) => f.regs.forEach(g => { if (Object.values(g.campos).some(Boolean)) R.push(Object.assign(g, { fi })); }));
+    const pai = R.map((_, i) => i), raiz = i => pai[i] === i ? i : (pai[i] = raiz(pai[i])), unir = (a, b) => { a = raiz(a); b = raiz(b); if (a !== b) pai[Math.max(a, b)] = Math.min(a, b); };
+    const idx = {};
+    R.forEach((g, i) => {
+      const c = g.campos, ch = [];
+      const cpf = crzChave('cpf', c.cpf); if (cpf.length === 11) ch.push('C' + cpf);
+      const rg = crzChave('rg', c.rg); if (rg.length >= 5) ch.push('R' + rg);
+      const tel = crzTel(c.tel); if (tel) ch.push('T' + tel);
+      const nm = norm(c.completo || ''); if (nm.split(' ').filter(w => w.length > 2).length >= 2) ch.push('N' + nm);
+      ch.forEach(k => { if (k in idx) unir(i, idx[k]); else idx[k] = i; });
+    });
+    const grupos = {}; R.forEach((g, i) => { (grupos[raiz(i)] = grupos[raiz(i)] || []).push(g); });
+    const P = Object.values(grupos).map(gs => {
+      gs.sort((a, b) => a.fi - b.fi);
+      const p = { fontes: [...new Set(gs.map(g => g.fi))], campos: {}, conflitos: {}, completou: 0, funcoes: [], bancoId: (gs.find(g => g.id) || {}).id || '' };
+      CRZ_CAMPOS.forEach(([k]) => {
+        const vals = []; gs.forEach(g => { const v = g.campos[k]; const n = crzChave(k, v); if (n && !vals.some(x => x.n === n)) vals.push({ n, v: crzBonito(k, v), fi: g.fi }); else if (n) { const x = vals.find(y => y.n === n); x.fi = g.fi; } });
+        if (!vals.length) return;
+        let difs = vals;
+        if (k === 'completo') difs = vals.filter(a => !vals.some(b => b !== a && b.n.length > a.n.length && a.n.split(' ').every(w => b.n.split(' ').includes(w))));   // MARCELO SANTOS cabe em MARCELO SANTOS DA SILVA
+        if (k === 'apelido' || k === 'equipe' || k === 'whats') { p.campos[k] = vals.map(x => x.v).join(k === 'equipe' ? ', ' : ' / '); return; }
+        const top = difs.slice().sort((a, b) => b.fi - a.fi)[0];
+        p.campos[k] = top.v;
+        if (difs.length > 1) p.conflitos[k] = difs.sort((a, b) => a.fi - b.fi);
+        if (p.fontes.length > 1) p.completou += p.fontes.filter(fi => !gs.some(g => g.fi === fi && crzChave(k, g.campos[k]))).length;
+      });
+      gs.forEach(g => g.funcoes.forEach(fu => { const e = p.funcoes.find(x => norm(x.funcao) === norm(fu.funcao)); if (!e) p.funcoes.push(Object.assign({}, fu)); else if (fu.valor && !e.valor) e.valor = fu.valor; }));
+      return p;
+    }).sort((a, b) => (a.campos.completo || a.campos.apelido || '').localeCompare(b.campos.completo || b.campos.apelido || ''));
+    CRZ.res = { fontes: fontes.map(f => f.nome), P }; CRZ.esc = {};
+    if (st) st.textContent = '';
+    admDraw();
+  } catch (e) { if (st) st.textContent = ''; alert(e.message || e); }
+}
+function crzValor(p, i, k) { const e = CRZ.esc[i + '|' + k]; return e != null ? e : p.campos[k]; }
+function crzResHtml() {
+  const { P, fontes } = CRZ.res, lbl = k => (CRZ_CAMPOS.find(c => c[0] === k) || [k, k])[1];
+  const juntos = P.filter(p => p.fontes.length > 1).length, comConf = P.map((p, i) => ({ p, i })).filter(x => Object.keys(x.p.conflitos).length);
+  const completou = P.reduce((t, p) => t + p.completou, 0);
+  return `<div class="card" style="margin-top:10px;border-color:var(--accent)"><b>${P.length} pessoa(s)</b> · ${juntos} achada(s) em mais de uma fonte · ${completou} dado(s) completado(s) de uma fonte para a outra${comConf.length ? ` · <b style="color:var(--amber)">${comConf.length} com dado que não bate</b>` : ''}
+    ${comConf.length ? `<div class="muted" style="font-size:11px;margin-top:10px;text-transform:uppercase;letter-spacing:.5px;font-weight:700">Confirme o que não bate (já vem marcado o da planilha mais atual)</div>
+      <div style="max-height:380px;overflow:auto">${comConf.map(({ p, i }) => `<div class="prow" style="flex-direction:column;align-items:stretch"><b>${esc(p.campos.completo || p.campos.apelido || '—')}</b>
+        ${Object.keys(p.conflitos).map(k => `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:13px;margin-top:4px"><span class="muted" style="min-width:110px">${esc(lbl(k))}:</span>
+          ${p.conflitos[k].map(o => `<label style="display:flex;gap:4px;align-items:center;margin:0;text-transform:none;font-weight:400;font-size:13px"><input type="radio" name="crz${i}_${k}" ${crzValor(p, i, k) === o.v ? 'checked' : ''} onchange="CRZ.esc['${i}|${k}']=${esc(JSON.stringify(o.v))}" style="width:auto;margin:0">${esc(o.v)} <span class="muted" style="font-size:11px">(${esc(fontes[o.fi])})</span></label>`).join('')}</div>`).join('')}</div>`).join('')}</div>` : ''}
+    <label style="display:flex;gap:6px;align-items:center;margin-top:10px;text-transform:none;font-size:13px"><input type="checkbox" ${CRZ.trocarTel ? 'checked' : ''} onchange="CRZ.trocarTel=this.checked" style="width:auto;margin:0"> No banco, trocar o celular de quem já tem cadastro quando o escolhido aqui for outro</label>
+    <div class="muted" style="font-size:12px;margin-top:4px">No banco, os outros dados só completam o que está vazio: nada que já está lá é apagado.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn" onclick="crzBaixar()">⬇ Baixar planilha cruzada (Excel)</button><button class="btn pri" onclick="crzBanco()">➕ Mandar para o banco de técnicos</button></div>
+    <div id="crzMsg"></div>${CRZ.bancoRes ? impResHtml(CRZ.bancoRes) : ''}</div>`;
+}
+function crzBaixar() {
+  const { P, fontes } = CRZ.res, ks = CRZ_CAMPOS.map(c => c[0]);
+  const rows = [CRZ_CAMPOS.map(c => c[1]).concat(['FUNÇÕES', 'ACHADO EM', 'NÃO BATIA'])].concat(P.map((p, i) => ks.map(k => crzValor(p, i, k) || '')
+    .concat([p.funcoes.map(f => f.funcao + (f.valor ? ': ' + f.valor : '')).join('; '), p.fontes.map(fi => fontes[fi]).join(' + '), Object.keys(p.conflitos).map(k => (CRZ_CAMPOS.find(c => c[0] === k) || [])[1]).join(', ')])));
+  baixarXlsx(rows, 'Cruzamento', 'Cruzamento de dados');
+}
+async function crzBanco() {
+  const { P, fontes } = CRZ.res;
+  const L = P.map((p, i) => ({ p, i })).filter(({ p }) => (p.campos.completo || p.campos.apelido) && p.fontes.some(fi => fontes[fi] !== 'BANCO DE TÉCNICOS')).map(({ p, i }) => {
+    const o = { linha: (p.campos.completo || p.campos.apelido), funcoes: p.funcoes };
+    CRZ_CAMPOS.forEach(([k]) => { const v = crzValor(p, i, k); if (v) o[k] = k === 'apelido' ? String(v).split(' / ')[0] : v; });
+    return o;
+  });
+  if (!L.length) return alert('Nada novo para mandar ao banco.');
+  if (!confirm('Mandar ' + L.length + ' pessoa(s) para o banco de técnicos?\n\nQuem já tem cadastro (mesmo CPF, celular ou nome) só recebe o que estiver faltando' + (CRZ.trocarTel ? ' e o celular escolhido aqui' : '') + '. Quem não tem vira cadastro novo.')) return;
+  const tot = { novos: 0, atualizados: 0, iguais: 0, erros: [], avisos: [] }, msg = document.getElementById('crzMsg');
+  try {
+    for (let i = 0; i < L.length; i += 20) {
+      if (msg) msg.innerHTML = `<div class="muted" style="margin-top:8px">Mandando ${Math.min(i + 20, L.length)} de ${L.length}…</div>`;
+      const r = await admPost({ acao: 'adm_cad_importar', linhas: L.slice(i, i + 20), trocarTel: CRZ.trocarTel });
+      tot.novos += r.novos; tot.atualizados += r.atualizados; tot.iguais += r.iguais; tot.erros.push(...r.erros); tot.avisos.push(...r.avisos);
+    }
+    avisar('✅ Banco de técnicos atualizado');
+  } catch (e) { tot.erros.push(e.message || String(e)); }
+  CRZ.bancoRes = tot; REL.dados = null;
+  await admCarregar(); admDraw();
+}
 /* ---------- Importar Excel (.xlsx / .csv) de técnicos ---------- */
 const IMP = { cols: null, abas: null, map: null, nome: '', res: null, rodando: false, trocarTel: true };
 const IMP_CAMPOS = [['', '— ignorar —'], ['apelido', 'Nome na escala / apelido'], ['whats', 'Nome no contato (WhatsApp)'], ['completo', 'Nome completo'], ['prioridade', 'Prioridade'], ['equipe', 'Equipe / setor'], ['cpf', 'CPF'], ['rg', 'RG'], ['cnpj', 'CNPJ'],
@@ -2760,6 +3045,7 @@ function admDraw() {
       </div>
     ${segPendHtml(D.segPend || [])}
     ${pendCadHtml(D.pendCad || [])}
+    ${relCardHtml()}
     <div class="card"><h3 style="margin:0 0 6px;font-size:15px">📥 Importar técnicos de um Excel</h3>
       <div class="muted" style="font-size:12px">Escolha o arquivo (.xlsx ou .csv). <b>Uma aba por setor</b> (SOM, LUZ, VÍDEO PPT…): cada aba vira a equipe de quem está nela. O app lê <b>só as colunas A, B e C</b> de cada aba (nome, apelido ou nome no contato do WhatsApp, e celular), pelo título ou, sem título, pelo conteúdo. As outras colunas são ignoradas. Quem já tem cadastro (mesmo CPF, celular ou nome) só recebe o que estiver faltando; quem não tem vira cadastro novo.</div>
       <input type="file" id="impArq" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="margin-top:10px">
