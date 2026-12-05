@@ -2426,7 +2426,7 @@ function admDraw() {
         <button class="btn" onclick="mostrarQR({ a: ADM, ev: window.AL[${i}].key })">▣ QR</button>
         <button class="btn" onclick="abrirConferir({ a: ADM, ev: window.AL[${i}].key, depois: () => admCarregar().then(admDraw) })">⏱ Conferir${e.pendentes ? ` <span class="nb">${e.pendentes}</span>` : ''}</button>
         <button class="btn" onclick="copiar(window.AL[${i}].link)">Copiar</button>
-        <button class="btn pri" onclick="window.open('https://wa.me/?text='+encodeURIComponent('*Check-in / check-out · '+window.AL[${i}].nome+'*\\nFaça seu check-in ao chegar e o check-out ao sair:\\n'+window.AL[${i}].link),'_blank')">WhatsApp</button></div>`; }).join('') || '<div class="muted">Nenhum evento em andamento ou futuro.</div>'}</div>`;
+        <button class="btn pri" onclick="window.open('https://wa.me/?text='+encodeURIComponent(msgCheckin(window.AL[${i}])),'_blank')">WhatsApp</button></div>`; }).join('') || '<div class="muted">Nenhum evento em andamento ou futuro.</div>'}</div>`;
   } else if (AD.tab === 'cont') {
     const L = D.contestacoes || [], f = AD.contF || 'pend';
     window.ACT = L;
@@ -3780,8 +3780,13 @@ async function initLogin() {
 const COORDG = new URLSearchParams(location.search).get('k') || '';
 const CG = { aba: new URLSearchParams(location.search).get('tab') || '', abaUser: new URLSearchParams(location.search).get('tab') ? 1 : 0, q: '', d: null };   // sem aba escolhida: abre na primeira (Alerta, se houver evento hoje e a permissão)
 function cgEnviar(link, titulo, texto) {
-  if (navigator.share) navigator.share({ title: titulo, text: texto, url: link }).catch(() => {});
-  else window.open('https://wa.me/?text=' + encodeURIComponent(texto + '\n' + link), '_blank');
+  if (navigator.share) navigator.share(link ? { title: titulo, text: texto, url: link } : { title: titulo, text: texto }).catch(() => {});
+  else window.open('https://wa.me/?text=' + encodeURIComponent(link ? texto + '\n' + link : texto), '_blank');
+}
+/* mensagem do link de check-in para o grupo do evento: check-in/check-out + cadastro de quem trabalha pela primeira vez */
+function msgCheckin(e) {
+  return '*Check-in / check-out · ' + e.nome + '*\nFaça seu check-in ao chegar e o check-out ao sair:\n' + e.link
+    + (e.novo ? '\n\n🆕 *É a sua primeira vez trabalhando com a Base Técnica?* Faça o seu cadastro aqui (dados, documentos e PIX para o pagamento):\n' + e.novo : '');
 }
 async function cgCadNovo() {
   const n = document.getElementById('cgcN').value, w = document.getElementById('cgcW').value, m = document.getElementById('cgcMsg');
@@ -3841,7 +3846,7 @@ function cgDraw() {
   const atuais = evs.filter(e => e.endIso >= D.hoje), passados = evs.filter(e => e.endIso < D.hoje).reverse();
   const card = e => { const i = D.eventos.indexOf(e); return `<div class="card"><b>${esc(e.nome)}</b> <span class="muted" style="font-size:12px">${esc(e.os || '')}</span>
     <div class="muted" style="font-size:12px">${esc(e.start)}${e.end !== e.start ? ' a ' + esc(e.end) : ''}${e.local ? ' · ' + esc(e.local) : ''}${e.status ? ' · ' + esc(e.status) : ''}</div>
-    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn pri" onclick="cgEnviar(window.CGE[${i}].link,'Check-in · '+window.CGE[${i}].nome,'*Check-in / check-out · '+window.CGE[${i}].nome+'*\\nFaça seu check-in ao chegar e o check-out ao sair:')">🔗 Enviar link de check-in</button>
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn pri" onclick="cgEnviar('','Check-in · '+window.CGE[${i}].nome,msgCheckin(window.CGE[${i}]))">🔗 Enviar link de check-in</button>
       <button class="btn" onclick="copiar(window.CGE[${i}].link)">Copiar</button></div>
     <div class="muted" style="font-size:11px;margin-top:12px;text-transform:uppercase;letter-spacing:.5px;font-weight:700">Equipe na escala</div>
     ${e.equipe.map((p, j) => `<div class="prow" style="padding:6px 0"><div class="g"><b style="font-size:14px">${esc(p.nome)}</b></div>

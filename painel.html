@@ -917,7 +917,7 @@ function vPerson() {
 async function linkCheckin(row) {
   const r = await run('getLinkEvento', [S.sheet, row, evNomeDe(row)]);
   if (!r.link) return toast('Publique o App da Web para gerar links.', true);
-  const msg = `*Check-in / check-out · ${r.nome}*\nFaça seu check-in ao chegar e o check-out ao sair:\n${r.link}`;
+  const msg = `*Check-in / check-out · ${r.nome}*\nFaça seu check-in ao chegar e o check-out ao sair:\n${r.link}` + (r.novo ? `\n\n🆕 *É a sua primeira vez trabalhando com a Base Técnica?* Faça o seu cadastro aqui (dados, documentos e PIX para o pagamento):\n${r.novo}` : '');
   modal(`<h3>⏱ Link de check-in · ${esc(r.nome)}</h3>
     <p class="muted" style="margin-top:0">Mande no grupo do evento. Serve para qualquer pessoa (freelancer ou fixo): ela digita o nome e registra entrada e saída. Os registros caem na aba <b>HORÁRIOS PRESTADORES</b>.</p>
     <div class="lk" style="display:flex;gap:8px"><input class="ctl" readonly value="${esc(r.link)}" style="flex:1" onclick="this.select()"><button class="btn sm" onclick="copyText('${esc(r.link)}')">Copiar</button></div>
