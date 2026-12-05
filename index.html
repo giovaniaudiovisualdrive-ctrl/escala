@@ -2779,9 +2779,27 @@ function convHtml() {
     ${e.pessoas.map((p, pi) => pessoa(e, ei, p, pi)).join('')}` : ''}</div>`; };
   return `<div class="card"><h3 style="margin:0 0 6px;font-size:15px">📣 Convocação pelo WhatsApp</h3>
       <div class="muted" style="font-size:12px">Cada pessoa recebe os dias, a função, o local, o endereço com mapa, o acesso (portaria/cadastro), os horários, o responsável, o link de check-in/check-out, a agenda individual e um explicativo rápido de como funciona. O WhatsApp abre com a mensagem pronta: é só tocar em enviar. Na véspera do primeiro dia de cada pessoa chega um e-mail para você com a lista de quem começa.</div></div>
+    <div style="display:flex;gap:8px;margin:0 0 12px;flex-wrap:wrap"><button class="btn ${CVS.aba !== 'pas' ? 'pri' : ''}" onclick="CVS.aba='';admDraw()">📅 Próximos eventos</button><button class="btn ${CVS.aba === 'pas' ? 'pri' : ''}" onclick="CVS.aba='pas';admDraw()">🗂 Eventos que já terminaram${(D.passados || []).length ? ' (' + D.passados.length + ')' : ''}</button></div>
+    ${CVS.aba === 'pas' ? convPassadosHtml(D) : `
     ${am.length ? `<div class="card" style="border-color:var(--accent)"><b>🔔 Amanhã · ${esc(cvDia(D.amanha))}</b><div class="muted" style="font-size:13px;margin-top:2px">${am.length} pessoa(s) começam${faltaAm ? ` · ${faltaAm} ainda sem convocação` : ' · todas já convocadas'}</div>
       <button class="btn pri" style="width:100%;justify-content:center;margin-top:10px" onclick="convFilaAmanha()">▶ Enviar para todos de amanhã${faltaAm ? ` (${faltaAm})` : ' de novo'}</button></div>` : ''}
-    ${D.eventos.map(evCard).join('') || '<div class="card muted">Nenhum evento com equipe escalada nos próximos 45 dias.</div>'}`;
+    ${D.eventos.map(evCard).join('') || '<div class="card muted">Nenhum evento com equipe escalada nos próximos 45 dias.</div>'}`}`;
+}
+/* eventos que já terminaram (até 60 dias): mensagem para o grupo pedindo o cadastro de quem ainda não tem */
+function convPassadosHtml(D) {
+  const L = D.passados || []; window.CVPAS = L;
+  return `<div class="card"><div class="muted" style="font-size:12px">Para mandar nos grupos dos eventos que já acabaram: quem trabalhou e ainda não tem cadastro toca no link e preenche dados, documentos e PIX. Quem já tem cadastro não consegue abrir por esse link. O link vale até 90 dias depois do fim do evento.</div></div>
+    ${L.map((e, i) => `<div class="card"><b>${esc(e.nome)}</b> <span class="muted" style="font-size:12px">${esc(e.os || '')}</span>
+      <div class="muted" style="font-size:12px">${esc(e.start)}${e.end !== e.start ? ' a ' + esc(e.end) : ''}${e.local ? ' · ' + esc(e.local) : ''}${e.pessoas ? ' · ' + e.pessoas + ' pessoa(s) na escala' : ''}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn pri" onclick="convCadGrupo(${i})">👥 Mensagem de cadastro para o grupo</button><button class="btn" onclick="copiar(window.CVPAS[${i}].novo);avisar('Link de cadastro copiado.')">🔗 Copiar só o link</button></div></div>`).join('') || '<div class="card muted">Nenhum evento terminou nos últimos 60 dias.</div>'}`;
+}
+function convCadGrupo(i) {
+  const e = window.CVPAS[i], el = document.getElementById('pm');
+  window.CVM = e.msg;
+  el.innerHTML = `<div class="box"><h3>👥 Cadastro · ${esc(e.nome)}</h3><div class="muted" style="font-size:12px">Mensagem para o grupo do evento que já terminou</div>
+    <textarea readonly rows="12" style="width:100%;box-sizing:border-box;margin-top:10px;font-size:13px;line-height:1.4">${esc(e.msg)}</textarea>
+    <div class="acts"><button class="btn" onclick="closeP()">Fechar</button><button class="btn" onclick="copiar(window.CVM)">Copiar</button><button class="btn pri" onclick="window.open('https://wa.me/?text=' + encodeURIComponent(window.CVM), '_blank')">📲 Abrir no WhatsApp</button></div></div>`;
+  el.style.display = 'grid';
 }
 async function convMarcar(e, nomes, tipo) {
   try { const r = await admPost({ acao: 'adm_conv_marcar', key: e.key, nomes, tipo }); e.pessoas.forEach(p => { if (nomes.includes(p.nome)) p.enviado = r.enviado; }); }
