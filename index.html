@@ -364,6 +364,14 @@ function render(changed) {
 function mv(n) { const [y, m] = S.month.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); S.month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; S.sel = null; render(); }
 /* ==================== PONTO (check-in / check-out) ==================== */
 const EV = new URLSearchParams(location.search).get('e') || '';
+/* 🧪 link de teste da ADM: mesma tela e mesmas regras do participante, mas o servidor não grava nada */
+const TESTE = EV ? new URLSearchParams(location.search).get('teste') || '' : '';
+if (TESTE) ((f) => document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', f) : f())(() => {
+  const b = document.createElement('div'); b.id = 'testeFaixa';
+  b.style.cssText = 'position:sticky;top:0;z-index:50;background:#f59e0b;color:#1a1200;font-weight:800;text-align:center;padding:7px 10px;font-size:13px';
+  b.textContent = '🧪 MODO TESTE · mesma tela e regras do participante · nada é gravado';
+  document.body.prepend(b);
+});
 const ALIM = ['Local forneceu', 'Pago pelo coordenador', 'Pago por mim', 'Não teve'];
 const semRedeErr = () => { const e = new Error('Sem internet agora. Confira o sinal e tente de novo.'); e.semRede = true; return e; };
 async function pedirJson(url, op) {
@@ -1007,6 +1015,7 @@ function abrirPonto(o) {
     const hr = document.getElementById('pHora'), rl = document.getElementById('pRole');
     const body = { acao: o.acao, motorista: !!o.motorista, evento: o.evento, role: rl ? rl.value.trim().toUpperCase() : (o.role || ''), id: o.id || '', hora: hr ? hr.value : '', obs: document.getElementById('pObs').value, passe: o.passe || '' };
     if (o.e) body.e = o.e; else if (EV) body.e = EV; else body.t = TOKEN;
+    if (TESTE && body.e) body.teste = TESTE;
     if (diaSel && (o.acao === 'checkin' || o.dia)) body.dia = diaSel;
     const po = document.getElementById('pOut'), saida = po && po.value ? po.value : '';
     if (passado && !body.hora) { msg.innerHTML = '<div class="msg-err">Coloque o horário de entrada do dia ' + diaBr(diaSel) + '.</div>'; return; }
@@ -1034,8 +1043,14 @@ function abrirPonto(o) {
     let fase = 1;
     try {
       // o que ficou guardado sem sinal vai antes (a ordem importa: check-in antes do check-out)
-      if (filaLer().length) { await filaEnviar(); if (filaLer().length) throw semRedeErr(); }
+      if (!TESTE && filaLer().length) { await filaEnviar(); if (filaLer().length) throw semRedeErr(); }
       let r = await apiPost(body);
+      if (r.teste) {   // 🧪 nada foi gravado: mostra o resultado e não guarda nada no celular
+        msg.innerHTML = `<div class="msg-ok" style="background:rgba(245,158,11,.14);color:var(--text);border:1px solid #f59e0b;white-space:pre-line;font-weight:500">${esc(r.msg)}</div>`;
+        document.getElementById('pActs').innerHTML = '<button class="btn pri" onclick="closeP()">OK</button>';
+        try { msg.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e2) {}
+        return;
+      }
       fase = 2;
       if (saida && r.id) {   // dia que já passou com entrada e saída: fecha o mesmo registro
         const b2 = Object.assign({}, body, { acao: 'checkout', id: r.id, hora: saida, fid: novoFid() });
@@ -1055,6 +1070,7 @@ function abrirPonto(o) {
       document.getElementById('pActs').innerHTML = '<button class="btn pri" onclick="closeP()">OK</button>';
       if (o.depois) o.depois();
     } catch (e) {
+      if (e.semRede && TESTE) { msg.innerHTML = '<div class="msg-err">🧪 Sem internet agora. Num registro de verdade ficaria guardado no celular e seria enviado depois.</div>'; go.disabled = false; go.textContent = 'Tentar de novo'; return; }
       if (e.semRede) {   // sem sinal: guarda no celular com a hora do toque e envia sozinho depois
         const sem = Object.assign({}, body, { semSinal: true });
         if (fase === 1) filaAdd({ body: sem, rotulo, evento: o.evento || '', acao: o.acao, dia: body.dia || (body.hora || '').slice(0, 10), hora: body.hora });
@@ -2460,6 +2476,7 @@ function admDraw() {
           ${alertasHtml(e.alertas)}
           ${e.pendentes ? `<span style="font-size:11px;color:var(--amber)">⏳ ${e.pendentes} horário(s) aguardando conferência</span>` : ''}</div>
         <button class="btn" onclick="admEvLocal(window.AL[${i}])">📍 Local / QR</button>
+        ${e.teste ? `<button class="btn" onclick="admTeste(window.AL[${i}])">🧪 Testar</button>` : ''}
         <button class="btn" onclick="mostrarQR({ a: ADM, ev: window.AL[${i}].key })">▣ QR</button>
         <button class="btn" onclick="abrirConferir({ a: ADM, ev: window.AL[${i}].key, depois: () => admCarregar().then(admDraw) })">⏱ Conferir${e.pendentes ? ` <span class="nb">${e.pendentes}</span>` : ''}</button>
         <button class="btn" onclick="copiar(window.AL[${i}].link)">Copiar</button>
@@ -2680,6 +2697,25 @@ function admDraw() {
       catch (e) { m.innerHTML = `<div class="msg-err">⚠ ${esc(e.message || e)}</div>`; }
     };
   }
+}
+/** 🧪 Teste do evento (só ADM): link do participante em modo teste + tela do QR, para conferir tudo pelo próprio celular. */
+async function admTeste(e) {
+  const el = document.getElementById('pm');
+  window.TST = e;
+  el.innerHTML = `<div class="box"><h3>🧪 Testar ${esc(e.nome)}</h3>
+    <div class="muted" style="font-size:13px">Mesma tela e mesmas regras de quem trabalha no evento (localização, distância, QR Code, horário, mensagens). <b>Nada é gravado</b>: não entra horário, conferência nem aviso.</div>
+    <div class="muted" style="font-size:11px;margin-top:14px;text-transform:uppercase;letter-spacing:.5px;font-weight:700">1 · Participante (abra no seu celular)</div>
+    <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:6px"><div id="tstQr" style="width:170px;height:170px;background:#fff;border-radius:10px;padding:6px;box-sizing:border-box"></div>
+      <div style="flex:1;min-width:180px;font-size:13px">Aponte a câmera do celular para este código ou mande o link para você.<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <button class="btn" onclick="copiar(window.TST.teste)">Copiar link</button><a class="btn" style="text-decoration:none;color:inherit" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('🧪 Teste ' + e.nome + ': ' + e.teste)}">📲 WhatsApp</a>
+        <a class="btn" style="text-decoration:none;color:inherit" target="_blank" rel="noopener" href="${esc(e.teste)}">Abrir aqui</a></div></div></div>
+    <div class="muted" style="font-size:11px;margin-top:16px;text-transform:uppercase;letter-spacing:.5px;font-weight:700">2 · Tela do QR Code (abra no computador)</div>
+    <div style="font-size:13px;margin-top:4px">${e.cfgQR ? 'Este evento <b>exige QR Code</b>. Abra a tela do QR aqui no computador e escaneie com o celular de teste.' : 'Este evento <b>não exige QR Code</b>: o teste não vai pedir o código.'}</div>
+    ${AD.d.qrMaster ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><a class="btn ${e.cfgQR ? 'pri' : ''}" style="text-decoration:none" target="_blank" rel="noopener" href="${esc(AD.d.qrMaster)}">▣ Abrir tela do QR (master)</a></div>` : ''}
+    <div class="muted" style="font-size:12px;margin-top:12px">Regras de hoje: ${e.cfgExigir ? '📍 exige localização' + (e.cfgCoord ? ' (raio ' + e.cfgRaio + ' m)' : ' (sem ponto no mapa)') : '📍 localização opcional'} · ${e.cfgQR ? '▣ QR Code' : 'sem QR Code'}.</div>
+    <div class="acts"><button class="btn pri" onclick="closeP()">Fechar</button></div></div>`;
+  el.style.display = 'grid';
+  try { await carregarScript(LIB_QR, () => window.qrcode); document.getElementById('tstQr').innerHTML = svgQR(e.teste).replace('<svg ', '<svg style="width:100%;height:100%" '); } catch (err) { document.getElementById('tstQr').textContent = 'Sem internet para gerar o código.'; }
 }
 function admEvLocal(e) {
   const el = document.getElementById('pm');
