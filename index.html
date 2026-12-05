@@ -365,7 +365,8 @@ function mv(n) { const [y, m] = S.month.split('-').map(Number); const d = new Da
 /* ==================== PONTO (check-in / check-out) ==================== */
 const EV = new URLSearchParams(location.search).get('e') || '';
 /* 🧪 link de teste da ADM: mesma tela e mesmas regras do participante, mas o servidor não grava nada */
-const TESTE = EV ? new URLSearchParams(location.search).get('teste') || '' : '';
+const TESTE = new URLSearchParams(location.search).get('teste') || '';
+const TESTE_OK = ['checkin', 'checkout', 'alerta_inscrever', 'alerta_sair', 'alerta_teste'];   // simulados pelo servidor; o resto nem sai do celular
 if (TESTE) ((f) => document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', f) : f())(() => {
   const b = document.createElement('div'); b.id = 'testeFaixa';
   b.style.cssText = 'position:sticky;top:0;z-index:50;background:#f59e0b;color:#1a1200;font-weight:800;text-align:center;padding:7px 10px;font-size:13px';
@@ -426,6 +427,10 @@ async function nuvemPost(body) {
   } catch (e) { return null; }
 }
 async function apiPost(body) {
+  if (TESTE) {
+    if (TESTE_OK.indexOf(body.acao) < 0) throw new Error('🧪 Modo teste: isso funcionaria aqui, mas no teste nada é gravado (' + String(body.acao || '').replace(/_/g, ' ') + ').');
+    body = Object.assign({}, body, { teste: TESTE });
+  }
   if (NUV.acoes.has(body.acao)) {
     const n = await nuvemPost(body);
     if (n) { try { localStorage.setItem('esc_sujo', String(Date.now())); } catch (e) { /* ignora */ } if (n.erro) throw new Error(n.erro); return n; }
@@ -558,9 +563,9 @@ function filaBarra(enviando) {
 }
 function filaTirarErro(i) { const e = filaLer('bt_fila_erro'); e.splice(i, 1); filaSalvar(e, 'bt_fila_erro'); filaBarra(); }
 window.addEventListener('online', () => setTimeout(filaEnviar, 1500));
-setInterval(() => { if (filaLer().length && !document.hidden) filaEnviar(); }, 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && filaLer().length) filaEnviar(); });
-setTimeout(() => { filaBarra(); if (filaLer().length) filaEnviar(); }, 2500);
+setInterval(() => { if (!TESTE && filaLer().length && !document.hidden) filaEnviar(); }, 30000);   // no teste, o que está guardado de verdade espera
+document.addEventListener('visibilitychange', () => { if (!TESTE && !document.hidden && filaLer().length) filaEnviar(); });
+setTimeout(() => { filaBarra(); if (!TESTE && filaLer().length) filaEnviar(); }, 2500);
 const nowLocal = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 const fmtH = h => { const m = Math.round((+h || 0) * 60); return Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0'); };
 const calcHtml = c => c ? `<div class="calc"><div><b>${fmtH(c.horas)}</b>trabalhadas</div><div><b>${c.diarias}</b>diária${c.diarias > 1 ? 's' : ''}</div><div><b>${fmtH(c.extra)}</b>horas adicionais</div></div>` : '';
@@ -1015,7 +1020,7 @@ function abrirPonto(o) {
     const hr = document.getElementById('pHora'), rl = document.getElementById('pRole');
     const body = { acao: o.acao, motorista: !!o.motorista, evento: o.evento, role: rl ? rl.value.trim().toUpperCase() : (o.role || ''), id: o.id || '', hora: hr ? hr.value : '', obs: document.getElementById('pObs').value, passe: o.passe || '' };
     if (o.e) body.e = o.e; else if (EV) body.e = EV; else body.t = TOKEN;
-    if (TESTE && body.e) body.teste = TESTE;
+    if (TESTE) body.teste = TESTE;
     if (diaSel && (o.acao === 'checkin' || o.dia)) body.dia = diaSel;
     const po = document.getElementById('pOut'), saida = po && po.value ? po.value : '';
     if (passado && !body.hora) { msg.innerHTML = '<div class="msg-err">Coloque o horário de entrada do dia ' + diaBr(diaSel) + '.</div>'; return; }
@@ -2712,10 +2717,25 @@ async function admTeste(e) {
     <div class="muted" style="font-size:11px;margin-top:16px;text-transform:uppercase;letter-spacing:.5px;font-weight:700">2 · Tela do QR Code (abra no computador)</div>
     <div style="font-size:13px;margin-top:4px">${e.cfgQR ? 'Este evento <b>exige QR Code</b>. Abra a tela do QR aqui no computador e escaneie com o celular de teste.' : 'Este evento <b>não exige QR Code</b>: o teste não vai pedir o código.'}</div>
     ${AD.d.qrMaster ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><a class="btn ${e.cfgQR ? 'pri' : ''}" style="text-decoration:none" target="_blank" rel="noopener" href="${esc(AD.d.qrMaster)}">▣ Abrir tela do QR (master)</a></div>` : ''}
+    <div class="muted" style="font-size:11px;margin-top:16px;text-transform:uppercase;letter-spacing:.5px;font-weight:700">3 · Agenda individual de um técnico</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:4px"><label style="flex:1;min-width:180px">Ver como<input id="tstNome" list="tstEq" placeholder="Escolha a pessoa"></label>
+      <datalist id="tstEq">${(AD.d.equipe || []).map(n => `<option value="${esc(n)}">`).join('')}</datalist><button class="btn" onclick="admTesteAgenda()">Gerar link de teste</button></div>
+    <div id="tstAg"></div>
+    <div class="muted" style="font-size:11px;margin-top:16px;text-transform:uppercase;letter-spacing:.5px;font-weight:700">4 · Tela do responsável (QR e conferência)</div>
+    ${(e.resps || []).filter(r => r.link).length ? (e.resps || []).filter(r => r.link).map(r => { const l = r.link + '&teste=' + AD.d.testeG; return `<div class="prow" style="flex-wrap:wrap"><div class="g"><b>${esc(r.nome)}</b><span class="muted" style="font-size:12px">vê exatamente o que esse responsável vê; confirmar/recusar não grava</span></div>
+      <button class="btn" onclick="copiar('${esc(l)}')">Copiar</button><a class="btn" style="text-decoration:none;color:inherit" target="_blank" rel="noopener" href="${esc(l)}">Abrir</a></div>`; }).join('') : '<div class="muted" style="font-size:13px">Nenhum responsável com celular neste evento.</div>'}
+    <div class="muted" style="font-size:12px;margin-top:12px">📲 Para receber no celular os avisos de teste (ex.: convocação do motorista), abra qualquer link de teste no celular e ative os alertas: ele fica como <b>🧪 ADM TESTE</b>, não como a pessoa.</div>
     <div class="muted" style="font-size:12px;margin-top:12px">Regras de hoje: ${e.cfgExigir ? '📍 exige localização' + (e.cfgCoord ? ' (raio ' + e.cfgRaio + ' m)' : ' (sem ponto no mapa)') : '📍 localização opcional'} · ${e.cfgQR ? '▣ QR Code' : 'sem QR Code'}.</div>
     <div class="acts"><button class="btn pri" onclick="closeP()">Fechar</button></div></div>`;
   el.style.display = 'grid';
   try { await carregarScript(LIB_QR, () => window.qrcode); document.getElementById('tstQr').innerHTML = svgQR(e.teste).replace('<svg ', '<svg style="width:100%;height:100%" '); } catch (err) { document.getElementById('tstQr').textContent = 'Sem internet para gerar o código.'; }
+}
+async function admTesteAgenda() {
+  const nome = document.getElementById('tstNome').value, box = document.getElementById('tstAg');
+  try { const r = await admPost({ acao: 'adm_teste_agenda', nome });
+    box.innerHTML = `<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:8px"><div style="width:140px;height:140px;background:#fff;border-radius:10px;padding:5px;box-sizing:border-box">${svgQR(r.link).replace('<svg ', '<svg style="width:100%;height:100%" ')}</div>
+      <div style="font-size:13px">Agenda de <b>${esc(r.nome)}</b> em modo teste.<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn" onclick="copiar('${esc(r.link)}')">Copiar link</button><a class="btn" style="text-decoration:none;color:inherit" target="_blank" rel="noopener" href="${esc(r.link)}">Abrir aqui</a></div></div></div>`; }
+  catch (err) { box.innerHTML = `<div class="msg-err">⚠ ${esc(err.message || err)}</div>`; }
 }
 function admEvLocal(e) {
   const el = document.getElementById('pm');
@@ -3019,7 +3039,7 @@ function convProgHtml(e, ei) {
       <label style="flex:1;min-width:190px;font-size:11px;color:var(--dim);text-transform:uppercase;font-weight:700;letter-spacing:.4px">Dia e hora<input id="cvQ${ei}" type="datetime-local" value="${padrao}" style="width:100%;box-sizing:border-box;margin-top:4px;padding:10px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:14px" oninput="cvRelTick()"><span class="cvRelIn" data-in="cvQ${ei}" style="display:block;margin-top:4px;text-transform:none;font-weight:600;letter-spacing:0"></span></label>
       <label style="display:flex;gap:6px;align-items:center;font-size:14px;text-transform:none;margin:0"><input type="checkbox" id="cvPG${ei}" checked style="width:auto;margin:0"> Mensagem do grupo</label>
       <label style="display:flex;gap:6px;align-items:center;font-size:14px;text-transform:none;margin:0;${temMot ? '' : 'opacity:.5'}"><input type="checkbox" id="cvPM${ei}" ${temMot ? 'checked' : 'disabled'} style="width:auto;margin:0"> Motorista (sozinho)</label>
-      <button class="btn pri" onclick="convProg(${ei})">⏰ Programar</button></div>
+      <button class="btn pri" onclick="convProg(${ei})">⏰ Programar</button><button class="btn" onclick="convProgTeste(${ei})" title="Manda agora, só para você: e-mail e aviso no celular de teste">🧪 Testar envio</button></div>
     ${temMot ? '' : '<div class="muted" style="font-size:12px;margin-top:6px">Sem motorista neste evento: defina em 🚗 Km (ou na grade) para ele receber o passo a passo.</div>'}
     ${(e.programados || []).length ? e.programados.slice().reverse().map((x, j) => `<div class="prow" style="flex-wrap:wrap;margin-top:8px"><div class="g" style="flex-basis:100%"><b style="font-size:13px">${esc(x.quando)} · ${[x.grupo ? '👥 grupo' : '', x.motorista ? '🚗 motorista' : ''].filter(Boolean).join(' + ')}</b><span style="font-size:12px">${st(x)}</span>${x.status === 'PROGRAMADO' && x.quandoIso ? ` <span class="cvRel cvRelMini" data-t="${esc(x.quandoIso)}">--</span>` : ''}${x.resultado ? `<span class="muted" style="font-size:11px">${esc(x.resultado)}</span>` : ''}</div>
       ${x.status === 'PROGRAMADO' ? `<button class="btn" onclick="convProgAcao('adm_conv_prog_agora','${esc(x.id)}')">▶ Enviar agora</button><button class="btn" onclick="convProgAcao('adm_conv_prog_cancelar','${esc(x.id)}')">✖ Cancelar</button>` : ''}</div>`).join('') : ''}</div>`;
@@ -3045,6 +3065,12 @@ async function convProg(ei) {
   const e = CVS.d.eventos[ei], q = document.getElementById('cvQ' + ei).value;
   try { const r = await admPost({ acao: 'adm_conv_prog', key: e.key, quando: q, grupo: document.getElementById('cvPG' + ei).checked, motorista: document.getElementById('cvPM' + ei).checked });
     avisar('✅ ' + r.msg); await convCarregar(); }
+  catch (err) { alert(err.message || err); }
+}
+async function convProgTeste(ei) {
+  const e = CVS.d.eventos[ei];
+  try { const r = await admPost({ acao: 'adm_conv_prog_teste', key: e.key, grupo: document.getElementById('cvPG' + ei).checked, motorista: document.getElementById('cvPM' + ei).checked });
+    alert(r.msg); }
   catch (err) { alert(err.message || err); }
 }
 async function convProgAcao(acao, id) {
