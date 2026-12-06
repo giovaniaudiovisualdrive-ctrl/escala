@@ -1789,6 +1789,52 @@ function kmaChegada(i) {
   const r = window.KMR[i], odo = prompt('Odômetro da chegada de ' + r.nome + ' (saída foi ' + kmFmt(r.odoIn) + ' km):', '');
   if (odo) kmaPost({ acao: 'adm_km_chegada', id: r.id, odo });
 }
+function kmaOdoCampo(id, rot, val) { return `<label style="display:block;margin-top:10px">${rot}<input id="${id}" inputmode="numeric" value="${esc(val == null ? '' : String(val))}" placeholder="só os números"></label>`; }
+function kmaFotoCampo(id, rot) { return `<label style="display:block;margin-top:8px;font-size:12px">${rot}<input id="${id}" type="file" accept="image/*" style="margin-top:4px"></label>`; }
+async function kmaFotoLer(id) { const f = (document.getElementById(id) || {}).files; return f && f[0] ? await kmFotoLer(f[0]) : ''; }
+function kmaEditar(i) {
+  const r = window.KMR[i], el = document.getElementById('pm');
+  el.innerHTML = `<div class="box"><h3>✏️ Corrigir km · ${esc(r.nome)}</h3><div class="muted" style="font-size:13px">${esc(r.evento)} · ${esc(r.diaBr)}. Use o que o técnico mandou (foto do painel). Fica anotado nas observações e no histórico.</div>
+    ${kmaOdoCampo('keI', 'Odômetro da saída (km)', r.odoIn)}${kmaFotoCampo('keFI', 'Trocar a foto da saída (opcional)')}
+    ${kmaOdoCampo('keO', 'Odômetro da chegada (km)', r.odoOut)}${kmaFotoCampo('keFO', 'Trocar a foto da chegada (opcional)')}
+    <label style="display:block;margin-top:10px">Observação (opcional)<input id="keB" placeholder="Ex.: corrigido pela foto enviada no WhatsApp"></label>
+    <div id="keMsg"></div>
+    <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" style="flex:1;justify-content:center" onclick="closeP()">Cancelar</button><button class="btn pri" style="flex:1;justify-content:center" id="keOk">Salvar</button></div></div>`;
+  el.style.display = 'grid';
+  document.getElementById('keOk').onclick = async () => {
+    const b = document.getElementById('keOk'); b.disabled = true;
+    try { const body = { acao: 'adm_km_editar', id: r.id, odoIn: document.getElementById('keI').value, odoOut: document.getElementById('keO').value, obs: document.getElementById('keB').value };
+      const fi = await kmaFotoLer('keFI'), fo = await kmaFotoLer('keFO'); if (fi) body.fotoIn = fi; if (fo) body.fotoOut = fo;
+      const x = await admPost(body); closeP(); avisar(x.msg || 'Corrigido.'); KMA.d = null; admDraw(); }
+    catch (e) { document.getElementById('keMsg').innerHTML = `<div class="msg-err" style="margin-top:10px">⚠ ${esc(e.message || e)}</div>`; b.disabled = false; }
+  };
+}
+function kmaLancar() {
+  const D = KMA.d, el = document.getElementById('pm'), ev0 = D.eventos.find(e => e.key === KMA.ev) || D.eventos[0];
+  if (!ev0) return avisar('Nenhum evento no período.');
+  const pessoas = e => (e.motoristas.length ? e.motoristas : e.escalados);
+  const dias = e => { const out = []; const a = new Date((e.startIso || '') + 'T12:00:00'); if (isNaN(a)) return out; a.setDate(a.getDate() - 2); for (let k = 0; k < 12; k++) { out.push(a.toISOString().slice(0, 10)); a.setDate(a.getDate() + 1); } return out; };
+  const opts = e => `<label style="display:block;margin-top:10px">Técnico<select id="klN">${pessoas(e).map(n => `<option>${esc(n)}</option>`).join('')}</select></label>
+    <label style="display:block;margin-top:10px">Dia<select id="klD">${dias(e).map(d => `<option value="${d}" ${d === (D.hojeIso || '') ? 'selected' : ''}>${d.slice(8, 10)}/${d.slice(5, 7)}</option>`).join('')}</select></label>`;
+  el.innerHTML = `<div class="box"><h3>➕ Lançar km manualmente</h3><div class="muted" style="font-size:13px">Para quando o técnico manda o odômetro por foto (WhatsApp) e não registrou pelo app.</div>
+    <label style="display:block;margin-top:10px">Evento<select id="klE">${D.eventos.map(e => `<option value="${esc(e.key)}" ${e.key === ev0.key ? 'selected' : ''}>${esc(e.nome)} · ${esc(e.start)}</option>`).join('')}</select></label>
+    <div id="klX">${opts(ev0)}</div>
+    <label style="display:block;margin-top:10px">Veículo<select id="klV"><option>PRÓPRIO DO TÉCNICO</option><option>LOCADO</option><option>DA EMPRESA</option><option>OUTRO</option></select></label>
+    ${kmaOdoCampo('klI', 'Odômetro da saída (km)', '')}${kmaFotoCampo('klFI', 'Foto da saída (opcional)')}
+    ${kmaOdoCampo('klO', 'Odômetro da chegada (km) — deixe vazio se ainda não chegou', '')}${kmaFotoCampo('klFO', 'Foto da chegada (opcional)')}
+    <label style="display:block;margin-top:10px">Observação (opcional)<input id="klB"></label>
+    <div id="klMsg"></div>
+    <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" style="flex:1;justify-content:center" onclick="closeP()">Cancelar</button><button class="btn pri" style="flex:1;justify-content:center" id="klOk">Lançar</button></div></div>`;
+  el.style.display = 'grid';
+  document.getElementById('klE').onchange = function () { const e = D.eventos.find(x => x.key === this.value); if (e) document.getElementById('klX').innerHTML = opts(e); };
+  document.getElementById('klOk').onclick = async () => {
+    const b = document.getElementById('klOk'); b.disabled = true; const v = id => document.getElementById(id).value;
+    try { const body = { acao: 'adm_km_lancar', key: v('klE'), nome: v('klN'), dia: v('klD'), veic: v('klV'), odoIn: v('klI'), odoOut: v('klO'), obs: v('klB') };
+      const fi = await kmaFotoLer('klFI'), fo = await kmaFotoLer('klFO'); if (fi) body.fotoIn = fi; if (fo) body.fotoOut = fo;
+      const x = await admPost(body); closeP(); avisar(x.msg || 'Lançado.'); KMA.d = null; admDraw(); }
+    catch (e) { document.getElementById('klMsg').innerHTML = `<div class="msg-err" style="margin-top:10px">⚠ ${esc(e.message || e)}</div>`; b.disabled = false; }
+  };
+}
 function kmaApagar(i) { const r = window.KMR[i]; if (confirm('Apagar o registro de ' + r.nome + ' (' + r.diaBr + ')? Não dá para desfazer.')) kmaPost({ acao: 'adm_km_excluir', id: r.id }); }
 function kmaCsv() {
   const q = v => { const s = String(v == null ? '' : v); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
@@ -2051,7 +2097,7 @@ function kmaHtml() {
         <label style="flex:1;min-width:150px">Situação<select onchange="KMA.sit=this.value;admDraw()">${sits.map(([v, l]) => `<option value="${esc(v)}" ${KMA.sit === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label style="flex:1;min-width:130px">De<input type="date" id="kmaDe" value="${esc(KMA.de || D.de)}"></label><label style="flex:1;min-width:130px">Até<input type="date" id="kmaAte" value="${esc(KMA.ate || D.ate)}"></label>
         <button class="btn" onclick="KMA.de=document.getElementById('kmaDe').value;KMA.ate=document.getElementById('kmaAte').value;KMA.d=null;admDraw()">Ver período</button></div>
-      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn" onclick="kmaCsv()">⬇ Baixar planilha (filtro atual)</button><button class="btn" onclick="KMA.d=null;admDraw()">↻ Atualizar</button></div></div>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn pri" onclick="kmaLancar()">➕ Lançar km manualmente</button><button class="btn" onclick="kmaCsv()">⬇ Baixar planilha (filtro atual)</button><button class="btn" onclick="KMA.d=null;admDraw()">↻ Atualizar</button></div></div>
     <div class="card"><h3 style="margin:0 0 6px;font-size:15px">Totais por pessoa</h3>
       ${Object.values(tot).sort((a, b) => a.n.localeCompare(b.n)).map(t => `<div class="prow"><div class="g"><b>${esc(t.n)}</b><span class="muted" style="font-size:12px">${t.d} dia(s)${t.pend ? ` · <span style="color:var(--amber)">${t.pend} a conferir</span>` : ''}</span></div><div style="text-align:right;font-size:13px"><b>${kmFmt(t.km)} km</b><span class="muted" style="display:block">${kmBrl(t.v)}</span></div></div>`).join('') || '<div class="muted">Nada no período.</div>'}</div>
     <div class="card"><h3 style="margin:0 0 6px;font-size:15px">Registros · ${regs.length}</h3>
@@ -2063,7 +2109,7 @@ function kmaHtml() {
         <div style="text-align:right;font-size:13px"><b>${r.km != null ? kmFmt(r.km) + ' km' : '—'}</b><span class="muted" style="display:block;font-size:12px">${r.est != null ? 'estimado ~' + kmDec(r.est) + ' km' : ''}</span><b style="display:block">${r.valor != null ? kmBrl(r.valor) : ''}</b></div>
         <div style="flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${r.fotoIn ? `<button class="btn" style="padding:5px 9px;font-size:12px" onclick="kmaFoto(${i},'s')">📷 Saída</button>` : ''}${r.fotoOut ? `<button class="btn" style="padding:5px 9px;font-size:12px" onclick="kmaFoto(${i},'c')">📷 Chegada</button>` : ''}
           ${r.sit === 'EM ANDAMENTO' ? `<button class="btn" style="padding:5px 9px;font-size:12px" onclick="kmaChegada(${i})">✎ Lançar chegada</button>` : `${r.sit !== 'CONFERIDO' ? `<button class="btn pri" style="padding:5px 9px;font-size:12px" onclick="kmaConf(${i},'ok')">✅ Conferir</button>` : ''}${r.sit !== 'RECUSADO' ? `<button class="btn" style="padding:5px 9px;font-size:12px" onclick="kmaConf(${i},'rec')">✖ Recusar</button>` : ''}${r.sit === 'CONFERIDO' || r.sit === 'RECUSADO' ? `<button class="btn" style="padding:5px 9px;font-size:12px" onclick="kmaConf(${i},'ag')">↩ Voltar para conferir</button>` : ''}`}
-          <button class="btn" style="padding:5px 9px;font-size:12px;color:var(--red)" onclick="kmaApagar(${i})">🗑</button></div></div>`).join('') || '<div class="muted">Nenhum registro no período.</div>'}</div>`;
+          <button class="btn" style="padding:5px 9px;font-size:12px" onclick="kmaEditar(${i})">✏️ Corrigir odômetro</button><button class="btn" style="padding:5px 9px;font-size:12px;color:var(--red)" onclick="kmaApagar(${i})">🗑</button></div></div>`).join('') || '<div class="muted">Nenhum registro no período.</div>'}</div>`;
 }
 /* ----- 🗑 Exclusões (ADM): tudo que se apaga passa pela Lixeira (dá para restaurar) ----- */
 const EX = { tipo: 'evento', q: '', d: null, carregando: false, erro: '' };
@@ -4076,14 +4122,14 @@ function grSalvarPref() {
   GR.tPref = setTimeout(() => { const p = { f: 'gradepref', pref: JSON.stringify(grPrefObj()) }; if (GR.modo === 'cg') p.k = COORDG; else p.a = ADM; apiGet(p).catch(() => {}); }, 800);
 }
 function grAplicarPref(p) { if (!p) return; GR.layout = p.layout || GR.layout; GR.fin = p.fin !== false; GR.vaga = !!p.vaga; GR.inat = p.inat !== false; GR.cores = { setor: p.setor || {}, fase: p.fase || {}, status: p.status || {} }; }
-const GR_FASES = [['semop', 'SEM OPERAÇÃO', '#1aa6b7'], ['mod', 'MONT/OP/DESMONT', '#8a4b12'], ['desm', 'DESMONTAGEM e OP/DESMONT.', '#c62828'], ['ens', 'ENSAIO / TESTE', '#e8710a'], ['mont', 'MONTAGEM', '#1e7d46'], ['op', 'OPERAÇÃO', '#c9a000'], ['out', 'Outras fases', '#5b6470']];
+const GR_FASES = [['viag', 'VIAGEM', '#7b4fd6'], ['semop', 'SEM OPERAÇÃO', '#1aa6b7'], ['mod', 'MONT/OP/DESMONT', '#8a4b12'], ['desm', 'DESMONTAGEM e OP/DESMONT.', '#c62828'], ['ens', 'ENSAIO / TESTE', '#e8710a'], ['mont', 'MONTAGEM', '#1e7d46'], ['op', 'OPERAÇÃO', '#c9a000'], ['out', 'Outras fases', '#5b6470']];
 const GR_STATUS = [['atenc', 'ATENÇÃO', '#e3262b'], ['breve', 'EM BREVE', '#1c6dd0'], ['exec', 'EM EXECUÇÃO', '#1fbf75'], ['fin', 'EVENTO FINALIZADO', '#9e9e9e'], ['canc', 'CANCELADO', '#000000'], ['out', 'Outro status', '#6b7280']];
 function grCor(grupo, lista, k) { const c = GR.cores && GR.cores[grupo] && GR.cores[grupo][k]; return c || lista.find(x => x[0] === k)[2]; }
 function grTxtSobre(hex) { const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || ''); if (!m) return '#fff'; const l = (0.299 * parseInt(m[1], 16) + 0.587 * parseInt(m[2], 16) + 0.114 * parseInt(m[3], 16)) / 255; return l > 0.62 ? '#111' : '#fff'; }
 function grFaseCor(f) {
   const k = norm(f);
   if (!k || k === '.') return '';
-  const c = /SEM OPERA/.test(k) ? 'semop' : /MONT.*OP.*DESMONT|MONT\/OP/.test(k) ? 'mod' : /DESMONT/.test(k) ? 'desm' : /ENSAIO|TESTE/.test(k) ? 'ens' : /MONTAGEM/.test(k) ? 'mont' : /OPERA|^OP\b/.test(k) ? 'op' : 'out';
+  const c = /VIAGEM/.test(k) ? 'viag' : /SEM OPERA/.test(k) ? 'semop' : /MONT.*OP.*DESMONT|MONT\/OP/.test(k) ? 'mod' : /DESMONT/.test(k) ? 'desm' : /ENSAIO|TESTE/.test(k) ? 'ens' : /MONTAGEM/.test(k) ? 'mont' : /OPERA|^OP\b/.test(k) ? 'op' : 'out';
   return grCor('fase', GR_FASES, c);
 }
 const GR_INA = k => k === '—' || k === '-' || k === '–' || k === 'INATIVO' || k === 'N/A';
@@ -4344,7 +4390,7 @@ function gradeDraw() {
     <div class="grade-wrap">${GR.layout === 'tecnico' ? grLayoutTecnico(evs) : GR.layout === 'timeline' ? grLayoutTimeline(evs) : grLayoutEvento(evs)}</div>
     <div class="muted" style="font-size:11px;margin:8px 2px;display:flex;gap:12px;flex-wrap:wrap">
       <span><b style="color:var(--red)">＋ / vaga</b> = dia de atividade sem ninguém</span><span><b>—</b> = função inativa no dia</span><span style="color:var(--red)"><b>FALTA</b></span><span><i>NÃO CONTRATADO / INTERNET / OP. POSTO</i> = fora do anticonflito</span><span style="background:rgba(255,91,95,.28);padding:0 4px;border-radius:4px">conflito</span></div>
-    <div class="muted" style="font-size:11px;margin:0 2px 8px;display:flex;gap:12px;flex-wrap:wrap">${GR.layout === 'evento' ? '<b>Setores:</b>' + GR_SETORES.map(x => `<span class="gleg"><i style="background:${grCor('setor', GR_SETORES, x[0])}"></i>${x[1]}</span>`).join('') : '<b>Operação:</b>' + ['MONTAGEM', 'ENSAIO/TESTE', 'OPERAÇÃO', 'OP / DESMONTAGEM', 'MONT/OP/DESMONT', 'SEM OPERAÇÃO'].map(f => `<span class="gleg"><i style="background:${grFaseCor(f)}"></i>${f}</span>`).join('') + (GR.layout === 'timeline' ? '<span>· faixa vermelha embaixo = vaga aberta · toque na barra para ver a grade do evento</span>' : '')}</div>`;
+    <div class="muted" style="font-size:11px;margin:0 2px 8px;display:flex;gap:12px;flex-wrap:wrap">${GR.layout === 'evento' ? '<b>Setores:</b>' + GR_SETORES.map(x => `<span class="gleg"><i style="background:${grCor('setor', GR_SETORES, x[0])}"></i>${x[1]}</span>`).join('') : '<b>Operação:</b>' + ['VIAGEM', 'MONTAGEM', 'ENSAIO/TESTE', 'OPERAÇÃO', 'OP / DESMONTAGEM', 'MONT/OP/DESMONT', 'SEM OPERAÇÃO'].map(f => `<span class="gleg"><i style="background:${grFaseCor(f)}"></i>${f}</span>`).join('') + (GR.layout === 'timeline' ? '<span>· faixa vermelha embaixo = vaga aberta · toque na barra para ver a grade do evento</span>' : '')}</div>`;
   const nw = box.querySelector('.grade-wrap');
   grVisAplicar();
   if (nw) {
@@ -4579,7 +4625,7 @@ function grFase(i, dia) {
   const old = document.getElementById('grEdit'); if (old) old.remove();
   const div = document.createElement('div'); div.id = 'grEdit';
   div.style.cssText = 'position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px';
-  const fases = (D.fases && D.fases.length ? D.fases : ['MONTAGEM', 'MONTAGEM/ENSAIO', 'ENSAIO/TESTE', 'OPERAÇÃO', 'SEM OPERAÇÃO', 'OP / DESMONTAGEM', 'MONT/OP/DESMONT', 'DESMONTAGEM']);
+  const fases = (D.fases && D.fases.length ? D.fases : ['VIAGEM', 'MONTAGEM', 'MONTAGEM/ENSAIO', 'ENSAIO/TESTE', 'OPERAÇÃO', 'SEM OPERAÇÃO', 'OP / DESMONTAGEM', 'MONT/OP/DESMONT', 'DESMONTAGEM']);
   div.innerHTML = `<div class="card" style="width:min(460px,100%);margin:0">
     <h3 style="margin:0 0 2px;font-size:16px">Operação · dia ${dia}</h3>
     <div class="muted" style="font-size:12px">${esc(e.nome)}${e.os ? ' · ' + esc(e.os) : ''} · hoje: <b>${esc(atual && atual !== '.' ? atual : 'sem atividade')}</b></div>
