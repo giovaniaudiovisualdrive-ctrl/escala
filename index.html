@@ -1092,7 +1092,10 @@ function abrirPonto(o) {
         const hist = JSON.parse(lsGet('ponto_hist') || '[]'); hist.unshift({ ev: o.sub, in: r.in, out: r.out, calc: r.calc }); lsSet('ponto_hist', JSON.stringify(hist.slice(0, 10)));
       }
       msg.innerHTML = `<div class="msg-ok">${esc(r.msg)}</div>${calcHtml(r.calc)}${avisarHtml(r.avisar)}` +
-        (o.acao === 'checkout' ? `<button class="btn" id="pRel" style="width:100%;justify-content:center;margin-top:10px">📄 Relatório de horas deste evento</button>` : '');
+        (o.acao === 'checkout' ? `<button class="btn pri" id="pComp" style="width:100%;justify-content:center;margin-top:10px">🧾 Enviar comprovante (Uber / reembolso)</button><button class="btn" id="pRel" style="width:100%;justify-content:center;margin-top:8px">📄 Relatório de horas deste evento</button>` : '');
+      const pc = document.getElementById('pComp');
+      if (pc) pc.onclick = () => abrirComprovante(Object.assign({ evento: o.evento || r.key || '', eventoNome: o.sub || '', id: r.id || body.id || '' },
+        body.t ? { t: body.t } : { e: body.e, nome: body.nome || (o.abertos && o.abertos.find(a => a.id === body.id) || {}).nome || lsGet('ponto_nome') || '' }));
       const pr = document.getElementById('pRel');
       if (pr) pr.onclick = () => abrirRelatorio(body.t ? { t: body.t, ev: o.evento } : { e: body.e, nome: body.nome || (o.abertos && o.abertos.find(a => a.id === body.id) || {}).nome || lsGet('ponto_nome') || '' });
       document.getElementById('pActs').innerHTML = '<button class="btn pri" onclick="closeP()">OK</button>';
@@ -1114,6 +1117,129 @@ function abrirPonto(o) {
   };
 }
 
+/* ----- 🧾 comprovante de Uber / reembolso (agenda individual, link do evento e depois do check-out) ----- */
+/** ctx: { t } ou { e, nome? } · evento (chave) · eventoNome · id (registro) · eventos: [{ key, nome }] para escolher */
+function abrirComprovante(ctx) {
+  const el = document.getElementById('pm'); el.style.display = 'grid';
+  const C = window.COMP = { ctx, tipo: ctx.tipo || 'UBER', arquivos: [] };
+  const evs = ctx.evento ? [] : (ctx.eventos || []);
+  el.innerHTML = `<div class="box"><h3>🧾 Comprovante</h3>
+    <div class="muted" style="font-size:12px">${ctx.eventoNome ? 'Evento: <b>' + esc(ctx.eventoNome) + '</b> · ' : ''}Mande o print ou o PDF. A administração recebe e confere.</div>
+    <div style="display:flex;gap:8px;margin-top:10px"><button class="btn big" id="cpU" style="flex:1;justify-content:center">🚗 Uber / 99</button><button class="btn big" id="cpR" style="flex:1;justify-content:center">🧾 Reembolso</button></div>
+    <div class="pm" style="position:static;display:block;background:none;padding:0">
+      ${evs.length ? `<label>Evento<select id="cpE">${evs.length > 1 ? '<option value="">Escolha…</option>' : ''}${evs.map(e => `<option value="${esc(e.key)}">${esc(e.nome)}${e.dia ? ' · ' + esc(e.dia) : ''}</option>`).join('')}</select></label>` : ''}
+      ${ctx.e && !ctx.nome ? `<label>Seu nome<input id="cpN" value="${esc(lsGet('ponto_nome') || '')}" autocapitalize="characters" placeholder="Nome e sobrenome"></label>` : ''}
+      <label>Valor (R$)<input id="cpV" inputmode="decimal" placeholder="Ex.: 35,90"></label>
+      <label id="cpDL">O que foi<input id="cpD" maxlength="300" placeholder=""></label>
+      <label>Print ou PDF do comprovante<input id="cpF" type="file" accept="image/*,application/pdf" multiple></label>
+      <div id="cpL" class="muted" style="font-size:12px"></div></div>
+    <div id="cpM"></div>
+    <div class="acts" id="cpA"><button class="btn" onclick="closeP()">Cancelar</button><button class="btn pri" id="cpGo">📤 Enviar</button></div></div>`;
+  const tipo = t => {
+    C.tipo = t;
+    document.getElementById('cpU').className = 'btn big' + (t === 'UBER' ? ' pri' : ''); document.getElementById('cpR').className = 'btn big' + (t === 'REEMBOLSO' ? ' pri' : '');
+    document.getElementById('cpD').placeholder = t === 'UBER' ? 'Opcional (ex.: ida do hotel para o evento)' : 'Obrigatório (ex.: cabo HDMI, estacionamento, pilhas)';
+    document.getElementById('cpDL').firstChild.textContent = t === 'UBER' ? 'Trajeto (opcional)' : 'O que foi comprado/pago';
+  };
+  document.getElementById('cpU').onclick = () => tipo('UBER'); document.getElementById('cpR').onclick = () => tipo('REEMBOLSO'); tipo(C.tipo);
+  document.getElementById('cpF').onchange = ev => { C.arquivos = [...ev.target.files]; document.getElementById('cpL').textContent = C.arquivos.map(f => '📎 ' + f.name).join('  '); };
+  document.getElementById('cpGo').onclick = () => comprEnviar();
+}
+/** foto grande vira JPEG de até 1600 px (print do Uber fica legível e leve); PDF vai como está */
+function comprArquivo(f) {
+  return new Promise((ok, no) => {
+    const rd = new FileReader();
+    if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) {
+      if (f.size > 6 * 1024 * 1024) return no(new Error(f.name + ': PDF maior que 6 MB.'));
+      rd.onload = () => ok({ nome: f.name, mime: 'application/pdf', b64: String(rd.result).split(',')[1] }); rd.onerror = () => no(new Error('Não consegui ler ' + f.name)); rd.readAsDataURL(f); return;
+    }
+    if (!/^image\//.test(f.type)) return no(new Error(f.name + ': mande uma foto/print ou PDF.'));
+    const img = new Image(), u = URL.createObjectURL(f);
+    img.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(img.width, img.height)), cv = document.createElement('canvas');
+      cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+      const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height); c.drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u);
+      ok({ nome: f.name.replace(/\.\w+$/, '') + '.jpg', mime: 'image/jpeg', b64: cv.toDataURL('image/jpeg', 0.82).split(',')[1] });
+    };
+    img.onerror = () => { URL.revokeObjectURL(u); rd.onload = () => ok({ nome: f.name, mime: f.type, b64: String(rd.result).split(',')[1] }); rd.readAsDataURL(f); };   // HEIC etc.: vai como está
+    img.src = u;
+  });
+}
+async function comprEnviar() {
+  const C = window.COMP, m = document.getElementById('cpM'), go = document.getElementById('cpGo'), v = id => (document.getElementById(id) || {}).value || '';
+  const evento = C.ctx.evento || v('cpE'), nome = C.ctx.nome || v('cpN').trim();
+  const err = t => { m.innerHTML = `<div class="msg-err">⚠ ${esc(t)}</div>`; };
+  if (!evento) return err('Escolha o evento.');
+  if (C.ctx.e && !C.ctx.nome && nome.length < 3) return err('Digite seu nome.');
+  if (C.tipo === 'REEMBOLSO' && !v('cpD').trim()) return err('Diga o que foi comprado/pago.');
+  if (!C.arquivos.length) return err('Escolha o print ou o PDF do comprovante.');
+  if (TESTE) { m.innerHTML = '<div class="msg-ok" style="background:rgba(245,158,11,.14);color:var(--text);border:1px solid #f59e0b">🧪 Modo teste: tudo certo. Num envio de verdade o comprovante iria para a administração.</div>'; document.getElementById('cpA').innerHTML = '<button class="btn pri" onclick="closeP()">OK</button>'; return; }
+  go.disabled = true; const res = [];
+  for (let i = 0; i < C.arquivos.length; i++) {
+    go.textContent = 'Enviando ' + (i + 1) + ' de ' + C.arquivos.length + '…';
+    try {
+      const arquivo = await comprArquivo(C.arquivos[i]);
+      const body = Object.assign({ acao: 'comprovante_enviar', evento, id: C.ctx.id || '', tipo: C.tipo, valor: C.arquivos.length === 1 ? v('cpV') : (i === 0 ? v('cpV') : ''), desc: v('cpD'), arquivo },
+        C.ctx.t ? { t: C.ctx.t } : { e: C.ctx.e, nome });
+      const r = await apiPost(body); res.push('✅ ' + r.msg);
+    } catch (e) { res.push('⚠ ' + C.arquivos[i].name + ': ' + (e.semRede ? 'sem internet agora. Tente de novo quando tiver sinal.' : (e.message || e))); }
+  }
+  if (C.ctx.e && nome) lsSet('ponto_nome', nome);
+  const tudo = res.every(x => x.startsWith('✅'));
+  m.innerHTML = `<div class="${tudo ? 'msg-ok' : 'msg-err'}" style="white-space:pre-line">${esc(res.join('\n'))}</div>`;
+  if (tudo) { document.getElementById('cpA').innerHTML = '<button class="btn" onclick="abrirComprovante(window.COMP.ctx)">➕ Outro comprovante</button><button class="btn pri" onclick="closeP()">OK</button>'; if (C.ctx.depois) C.ctx.depois(); }
+  else { go.disabled = false; go.textContent = 'Tentar de novo'; }
+}
+const COMPR_ST = { PENDENTE: ['⏳ em análise', 'var(--amber)'], APROVADO: ['✅ aprovado', 'var(--green,#1fbf75)'], PAGO: ['💸 pago', 'var(--green,#1fbf75)'], RECUSADO: ['✗ recusado', 'var(--red,#e3262b)'] };
+function comprMeusHtml(L) {
+  if (!L || !L.length) return '';
+  return `<div class="muted" style="font-size:11px;margin-top:14px;text-transform:uppercase;letter-spacing:.5px;font-weight:700">Meus comprovantes</div>${L.map(c => { const s = COMPR_ST[c.status] || [c.status, '']; return `<div class="prow"><div class="g"><b>${c.tipo === 'UBER' ? '🚗 Uber' : '🧾 Reembolso'}${c.valorFmt ? ' · ' + esc(c.valorFmt) : ''}</b><span class="muted" style="font-size:12px">${esc(c.evento)} · ${esc(c.em)}${c.desc ? ' · ' + esc(c.desc) : ''}</span>${c.obs ? `<span style="font-size:12px">💬 ${esc(c.obs)}</span>` : ''}</div><span style="font-size:12px;color:${s[1]};white-space:nowrap">${s[0]}</span></div>`; }).join('')}`;
+}
+function comprEventosTec(p) {   // eventos para escolher na agenda: abertos, hoje e os últimos registros
+  const L = [], add = (key, nome, dia) => { if (key && !L.some(x => x.key === key)) L.push({ key, nome, dia: dia ? diaBr(dia) : '' }); };
+  (p.abertos || []).forEach(a => add(a.key, a.evento, a.dia)); (p.eventosHoje || []).forEach(e => add(e.key, e.evento, p.hoje)); (p.recentes || []).forEach(r => add(r.key, r.evento, r.dia));
+  return L;
+}
+/* ----- 🧾 ADM: comprovantes de Uber / reembolso ----- */
+const CPA = { d: null, f: 'PENDENTE', carregando: false };
+async function cpaCarregar() {
+  if (CPA.carregando) return; CPA.carregando = true;
+  try { CPA.d = (await admPost({ acao: 'adm_comprovantes' })).itens; } catch (e) { CPA.erro = e.message || String(e); }
+  CPA.carregando = false; if (AD.tab === 'compr') admDraw();
+}
+function cpaHtml() {
+  if (!CPA.d) { cpaCarregar(); return `<div class="card">${CPA.erro ? '⚠ ' + esc(CPA.erro) : '<div class="spin" style="margin:18px auto"></div>'}</div>`; }
+  const L = CPA.d.filter(c => CPA.f === 'TODOS' || c.status === CPA.f);
+  window.CPAL = L;
+  const soma = t => L.filter(c => !t || c.tipo === t).reduce((s, c) => s + (+c.valor || 0), 0);
+  const fb = (k, t) => `<button class="btn ${CPA.f === k ? 'on' : ''}" onclick="CPA.f='${k}';admDraw()">${t} (${k === 'TODOS' ? CPA.d.length : CPA.d.filter(c => c.status === k).length})</button>`;
+  return `<div class="card"><h3 style="margin:0 0 4px;font-size:15px">🧾 Comprovantes de Uber e reembolso</h3>
+    <div class="muted" style="font-size:12px">Os técnicos mandam pelo app (depois do check-out, pela agenda ou pelo link do evento). Os arquivos ficam no Google Drive, na pasta <b>COMPROVANTES - BASE TÉCNICA</b>, separados por mês, e a lista fica na aba <b>COMPROVANTES</b> da planilha.</div>
+    <div class="tabs" style="margin-top:10px;flex-wrap:wrap">${fb('PENDENTE', '⏳ Pendentes')}${fb('APROVADO', '✅ Aprovados')}${fb('PAGO', '💸 Pagos')}${fb('RECUSADO', '✗ Recusados')}${fb('TODOS', 'Todos')}</div>
+    <div style="font-size:13px;margin-top:8px">Nesta lista: 🚗 Uber <b>${brlC(soma('UBER'))}</b> · 🧾 Reembolso <b>${brlC(soma('REEMBOLSO'))}</b> · total <b>${brlC(soma())}</b>
+      <button class="btn" style="margin-left:8px;padding:5px 10px;font-size:12px" onclick="cpaBaixar()">⬇ Excel</button><button class="btn" style="padding:5px 10px;font-size:12px" onclick="CPA.d=null;admDraw()">↻</button></div></div>
+    ${L.map((c, i) => { const s = COMPR_ST[c.status] || [c.status, '']; return `<div class="card" style="${c.status === 'PENDENTE' ? 'border-color:var(--amber)' : ''}">
+      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${c.tipo === 'UBER' ? '🚗 Uber' : '🧾 Reembolso'} · ${esc(c.nome)}</b><span style="color:${s[1]};font-size:13px">${s[0]}</span></div>
+      <div class="muted" style="font-size:12px">${esc(c.evento)}${c.dia ? ' · dia ' + esc(c.dia) : ''} · enviado ${esc(c.em)} · ${esc(c.origem)}</div>
+      ${c.desc ? `<div style="font-size:14px;margin-top:6px">“${esc(c.desc)}”</div>` : ''}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
+        <a class="btn" style="text-decoration:none" href="${esc(c.link)}" target="_blank" rel="noopener">📎 Ver comprovante</a>
+        <label style="margin:0;display:flex;gap:6px;align-items:center;text-transform:none;font-size:13px">Valor R$<input id="cpaV${i}" value="${c.valor ? String(c.valor).replace('.', ',') : ''}" inputmode="decimal" style="width:100px;margin:0"></label>
+        <input id="cpaO${i}" value="${esc(c.obs)}" placeholder="Obs. para o técnico (opcional)" style="flex:1;min-width:160px;margin:0"></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+        <button class="btn pri" onclick="cpaStatus(${i},'APROVADO')">✅ Aprovar</button><button class="btn" onclick="cpaStatus(${i},'PAGO')">💸 Pago</button>
+        <button class="btn" style="color:var(--red,#e3262b);border-color:var(--red,#e3262b)" onclick="cpaStatus(${i},'RECUSADO')">✗ Recusar</button>${c.status !== 'PENDENTE' ? `<button class="btn" onclick="cpaStatus(${i},'PENDENTE')">↩ Voltar para pendente</button>` : ''}</div></div>`; }).join('') || '<div class="card muted">Nenhum comprovante aqui.</div>'}`;
+}
+async function cpaStatus(i, st) {
+  const c = window.CPAL[i];
+  if (st === 'RECUSADO' && !document.getElementById('cpaO' + i).value.trim()) { alert('Escreva o motivo na observação (o técnico vê no app).'); return; }
+  try { await admPost({ acao: 'adm_compr_status', id: c.id, status: st, obs: document.getElementById('cpaO' + i).value, valor: document.getElementById('cpaV' + i).value }); avisar('✅ ' + c.nome + ': ' + (COMPR_ST[st] || [st])[0]); CPA.d = null; admCarregar().then(admDraw); }
+  catch (e) { alert(e.message || e); }
+}
+function cpaBaixar() {
+  const L = window.CPAL || [];
+  baixarXlsx([['NOME', 'EVENTO', 'DIA', 'TIPO', 'VALOR (R$)', 'DESCRIÇÃO', 'SITUAÇÃO', 'OBS', 'ENVIADO EM', 'ARQUIVO']].concat(L.map(c => [c.nome, c.evento, c.dia, c.tipo, c.valor ? String(c.valor).replace('.', ',') : '', c.desc, c.status, c.obs, c.em, c.link])), 'Comprovantes', 'Comprovantes ' + CPA.f.toLowerCase());
+}
 /* ----- funções e cachês da pessoa (agenda individual) ----- */
 function cacheCardHtml() {
   const c = S.cache;
@@ -1179,7 +1305,9 @@ function pontoCardHtml() {
   const scanOutro = !p.abertos.length ? `<button class="btn" style="width:100%;justify-content:center;margin-top:10px" onclick="${act({ acao: 'checkin', qr: true, evento: '', sub: '', role: '', exigir: false, depois: loadPonto })}">📷 Check-in com QR Code (outro evento)</button>` : '';
   return `${p.semSinal ? '<div class="msg-ok" style="background:rgba(245,184,61,.15);color:var(--amber);border-color:var(--amber);margin-bottom:10px">📶 Sem sinal: mostrando os horários guardados no celular. O que você registrar fica guardado e vai quando a internet voltar.</div>' : ''}<div class="card ponto"><h3>⏱ Horário de hoje</h3>${corr}${coord}${rows.join('') || '<div class="muted" style="font-size:13px">Nenhum evento seu hoje.</div>'}${scanOutro}
     ${rec ? `<div class="muted" style="font-size:11px;margin-top:14px;text-transform:uppercase;letter-spacing:.5px;font-weight:700">Últimos registros</div>${rec}` : ''}
+    ${comprMeusHtml(p.comprovantes)}
     ${p.abertos.length || p.recentes.length ? '<button class="btn" style="width:100%;justify-content:center;margin-top:10px" onclick="abrirRelatorio({ t: TOKEN })">📄 Relatório de horas por evento</button>' : ''}
+    <button class="btn" style="width:100%;justify-content:center;margin-top:8px" onclick="abrirComprovante({ t: TOKEN, eventos: comprEventosTec(S.ponto), depois: loadPonto })">🚗 Enviar comprovante (Uber / reembolso)</button>
     <button class="btn" style="width:100%;justify-content:center;margin-top:8px" onclick="abrirFechamento()">🧾 Minhas diárias por quinzena</button>
     <button class="btn" style="width:100%;justify-content:center;margin-top:8px" onclick="abrirMeusDados()">👤 Meus dados (cadastro e PIX)</button>
     <button class="btn" style="width:100%;justify-content:center;margin-top:8px" onclick="abrirContestacao({ t: TOKEN })">💰 Contestação de diárias</button></div>`;
@@ -1243,6 +1371,7 @@ async function initEvento() {
     if (o.passe && (!PASSE_EV || PASSE_EV.passe !== o.passe)) PASSE_EV = { passe: o.passe, ate: Date.now() + 14 * 60000, qr: o.qrCod, qrEm: o.qrEm };
   };
   const per = ev.start + (ev.end && ev.end !== ev.start ? ' a ' + ev.end : '');
+  window.EV_KEY = ev.key; window.EV_NOME = ev.nome;
   const draw = () => {
     const aberto = lsGet('ponto_open_' + EV), hist = JSON.parse(lsGet('ponto_hist') || '[]').filter(h => h.ev === ev.nome);
     app.innerHTML = `
@@ -1255,6 +1384,7 @@ async function initEvento() {
       <div style="display:flex;gap:8px"><button class="btn pri big" id="bIn">✅ Check-in</button><button class="btn out big" id="bOut">🏁 Check-out</button></div>
       ${d.motorista && !aberto ? '<button class="btn big" id="bMot" style="width:100%;justify-content:center;margin-top:8px">🚐 Check-in motorista</button>' : ''}
       <button class="btn" style="width:100%;justify-content:center;margin-top:8px" onclick="abrirRelatorio({ e: EV })">📄 Relatório das minhas horas neste evento</button>
+      <button class="btn" style="width:100%;justify-content:center;margin-top:8px" onclick="abrirComprovante({ e: EV, evento: window.EV_KEY, eventoNome: window.EV_NOME })">🚗 Enviar comprovante (Uber / reembolso)</button>
       <button class="btn" style="width:100%;justify-content:center;margin-top:8px" onclick="abrirContestacao({ e: EV })">💰 Contestação de diárias</button>
       <div class="muted" style="font-size:12px;margin-top:10px">Diária de ${d.cfg.base} h · horas adicionais até ${fmtH(d.cfg.limite)}, depois conta outra diária.${d.exigir ? (d.lugar ? ` · 📍 Registro liberado a até ${d.lugar.raio} m de ${esc(d.lugar.nome)}.` : ' · 📍 Localização obrigatória.') : ''}${d.qr ? ' · ▣ Escaneie o QR Code na tela do responsável.' : ''}</div></div>
     ${hist.length ? `<div class="card"><h3 style="margin:0 0 6px;font-size:15px">Seus registros neste celular</h3>${hist.map(h => `<div class="prow"><div class="g"><span class="muted" style="font-size:12px">${esc(h.in)} → ${esc(h.out)}</span></div><div style="font-size:12px;text-align:right"><b>${h.calc.diarias} diária${h.calc.diarias > 1 ? 's' : ''}</b><span class="muted">${fmtH(h.calc.horas)}${h.calc.extra ? ' · adicional ' + fmtH(h.calc.extra) : ''}</span></div></div>`).join('')}</div>` : ''}
@@ -1895,7 +2025,7 @@ function exclusoesHtml() {
         ${x.restaurado ? '' : `<button class="btn" onclick="exRestaurar('${esc(x.id)}')">↩ Restaurar</button>`}<button class="btn" title="Apagar de vez" onclick="exApagar('${esc(x.id)}')">✕</button></div>`)
         .filter((h, i, a) => a.indexOf(h) === i).join('') : '<div class="muted">A Lixeira está vazia.</div>'}</div>`;
 }
-const AD = { tab: ['reg', 'links', 'chat', 'grade', 'escala', 'coordg', 'acessos', 'cont', 'km', 'posto', 'conv', 'fech', 'exc', 'hist', 'regra'].includes(new URLSearchParams(location.search).get('tab')) ? new URLSearchParams(location.search).get('tab') : 'reg', ev: '', q: '', d: null };
+const AD = { tab: ['reg', 'links', 'chat', 'grade', 'escala', 'coordg', 'acessos', 'cont', 'km', 'posto', 'conv', 'fech', 'compr', 'exc', 'hist', 'regra'].includes(new URLSearchParams(location.search).get('tab')) ? new URLSearchParams(location.search).get('tab') : 'reg', ev: '', q: '', d: null };
 /* WhatsApp no computador: o app do Windows troca emojis por "?" quando a mensagem vem por link (wa.me).
    No computador abrimos pelo WhatsApp Web, que recebe o texto certinho; no celular continua no app. */
 const WA_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
@@ -2921,7 +3051,7 @@ function admDraw() {
   const D = AD.d, app = document.getElementById('app');
   const nChat = AD.chat ? AD.chat.naoLidas : 0;
   const nCont = (D.contestacoes || []).filter(c => c.status === 'ABERTA' || c.status === 'EM ANÁLISE').length;
-  const tabs = [['reg', 'Registros'], ['links', 'Links de check-in'], ['chat', '💬 Atendimento' + (nChat ? ` (${nChat})` : '')], ['grade', '🗓 Grade do mês'], ['escala', 'Escala'], ['coordg', '🧾 Cadastro' + ((D.segPend || []).length ? ` (🔒${D.segPend.length})` : '')], ['acessos', '🔐 Acessos'], ['cont', '💰 Contestações' + (nCont ? ` (${nCont})` : '')], ['km', '🚗 Km' + (KMA.d && KMA.d.pend ? ` (${KMA.d.pend})` : '')], ['posto', '📍 Posto fixo' + pfSinal()], ['conv', '📣 Convocação'], ['fech', '🧾 Fechamento'], ['exc', '🗑 Exclusões'], ['hist', '🕘 Histórico'], ['regra', '⚙ Configurações']];
+  const tabs = [['reg', 'Registros'], ['links', 'Links de check-in'], ['chat', '💬 Atendimento' + (nChat ? ` (${nChat})` : '')], ['grade', '🗓 Grade do mês'], ['escala', 'Escala'], ['coordg', '🧾 Cadastro' + ((D.segPend || []).length ? ` (🔒${D.segPend.length})` : '')], ['acessos', '🔐 Acessos'], ['cont', '💰 Contestações' + (nCont ? ` (${nCont})` : '')], ['km', '🚗 Km' + (KMA.d && KMA.d.pend ? ` (${KMA.d.pend})` : '')], ['posto', '📍 Posto fixo' + pfSinal()], ['conv', '📣 Convocação'], ['fech', '🧾 Fechamento'], ['compr', '🚗 Comprovantes' + (D.comprPend ? ` (${D.comprPend})` : '')], ['exc', '🗑 Exclusões'], ['hist', '🕘 Histórico'], ['regra', '⚙ Configurações']];
   let body = '';
   if (AD.tab === 'chat') {
     const C = AD.chat || { conversas: [], msgs: [], ativo: true };
@@ -3123,6 +3253,8 @@ function admDraw() {
     body = historicoHtml();
   } else if (AD.tab === 'fech') {
     body = fechAdmHtml();
+  } else if (AD.tab === 'compr') {
+    body = cpaHtml();
   } else if (AD.tab === 'conv') {
     body = convHtml();
   } else if (AD.tab === 'grade') {
