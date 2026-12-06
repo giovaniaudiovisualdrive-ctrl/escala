@@ -1240,6 +1240,88 @@ function cpaBaixar() {
   const L = window.CPAL || [];
   baixarXlsx([['NOME', 'EVENTO', 'DIA', 'TIPO', 'VALOR (R$)', 'DESCRIÇÃO', 'SITUAÇÃO', 'OBS', 'ENVIADO EM', 'ARQUIVO']].concat(L.map(c => [c.nome, c.evento, c.dia, c.tipo, c.valor ? String(c.valor).replace('.', ',') : '', c.desc, c.status, c.obs, c.em, c.link])), 'Comprovantes', 'Comprovantes ' + CPA.f.toLowerCase());
 }
+/* ----- 📢 ADM: aviso geral (grupo, privado de cada um com a agenda dele, faixa no app) ----- */
+const AVISO_MODELO = `Olá, {nome}! 👋
+
+Estamos começando a usar o novo aplicativo de escala e horários da Base Técnica. Contamos com a colaboração de todos!
+
+📍 Neste começo é um período de adaptação: *não vamos exigir localização nem QR Code* no check-in. A previsão é começar com a leitura do QR Code e a localização em janeiro.
+
+✅ Faça o check-in ao chegar e o check-out ao sair, pelo link do evento ou pela sua agenda individual.
+📝 Por enquanto, continue também mandando os seus horários no grupo, como já faz, como backup.
+👤 Use sempre o *nome completo* (nome e sobrenome), para não dar problema de nome repetido.
+
+📅 Sua agenda individual: {agenda}
+🆕 Ainda não tem cadastro? Faça aqui: {cadastro}
+
+Obrigado a todos pela parceria! 🙏`;
+const AVS = { d: null, q: '', carregando: false };
+async function avsCarregar() {
+  if (AVS.carregando) return; AVS.carregando = true;
+  try { AVS.d = await admPost({ acao: 'adm_aviso_dados' }); AVS.txt = AVS.txt || (AVS.d.aviso && AVS.d.aviso.txt) || AVISO_MODELO; AVS.ate = AVS.ate || (AVS.d.aviso && AVS.d.aviso.ate) || ''; AVS.mostrar = AVS.d.aviso ? !!AVS.d.aviso.mostrar : true; }
+  catch (e) { AVS.erro = e.message || String(e); }
+  AVS.carregando = false; if (AD.tab === 'aviso') admDraw();
+}
+const avsPrimeiro = n => { const w = String(n || '').trim().split(/\s+/)[0] || ''; return w ? w.charAt(0) + w.slice(1).toLowerCase() : ''; };
+function avsTexto(p) {
+  const d = AVS.d || {};
+  return String(AVS.txt || '').replace(/\{nome\}/gi, p ? avsPrimeiro(p.nome) : 'pessoal')
+    .replace(/\{agenda\}/gi, p ? p.agenda : 'cada um recebe o link da sua agenda no privado')
+    .replace(/\{cadastro\}/gi, d.cadastro || '');
+}
+function avsChave() { let h = 0; const t = AVS.txt || ''; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return 'aviso_env_' + h; }
+function avsEnviados() { try { return JSON.parse(lsGet(avsChave()) || '{}'); } catch (e) { return {}; } }
+function avsHtml() {
+  if (!AVS.d) { avsCarregar(); return `<div class="card">${AVS.erro ? '⚠ ' + esc(AVS.erro) : '<div class="spin" style="margin:18px auto"></div>'}</div>`; }
+  const env = avsEnviados(), q = norm(AVS.q || '');
+  const P = AVS.d.pessoas.filter(p => !q || norm(p.nome + ' ' + p.completo).includes(q));
+  window.AVP = P;
+  const nEnv = AVS.d.pessoas.filter(p => env[p.tel]).length;
+  return `<div class="card"><h3 style="margin:0 0 4px;font-size:15px">📢 Aviso geral para a equipe</h3>
+    <div class="muted" style="font-size:12px">Escreva o recado uma vez. Ele pode ir para o grupo, para o privado de cada um (já com o link da agenda individual da pessoa) e aparecer no app. Use <b>{nome}</b> (primeiro nome), <b>{agenda}</b> (link da agenda de cada um) e <b>{cadastro}</b> (link de cadastro para quem ainda não tem).</div>
+    <textarea id="avT" rows="14" style="width:100%;margin-top:8px;font-size:14px" oninput="AVS.txt=this.value">${esc(AVS.txt)}</textarea>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn" onclick="AVS.txt=AVISO_MODELO;admDraw()">↺ Texto modelo</button>
+      <span class="muted" style="font-size:12px;align-self:center">Link de cadastro geral: <a href="${esc(AVS.d.cadastro)}" target="_blank" rel="noopener">${esc(AVS.d.cadastro)}</a></span></div></div>
+  <div class="card"><h3 style="margin:0 0 4px;font-size:15px">1️⃣ Para o grupo</h3>
+    <div class="muted" style="font-size:12px">No grupo, {nome} vira "pessoal" e {agenda} vira "cada um recebe o link da sua agenda no privado".</div>
+    <div style="white-space:pre-wrap;font-size:13px;margin-top:8px;padding:10px;border-radius:10px;background:var(--panel);max-height:220px;overflow:auto">${esc(avsTexto(null))}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn pri" onclick="avsCopiar()">📋 Copiar texto</button><a class="btn" style="text-decoration:none" href="https://wa.me/?text=${encodeURIComponent(avsTexto(null))}" target="_blank" rel="noopener">📲 Abrir no WhatsApp (escolher o grupo)</a></div></div>
+  <div class="card"><h3 style="margin:0 0 4px;font-size:15px">2️⃣ No privado de cada um · ${nEnv} de ${AVS.d.pessoas.length} enviado(s)</h3>
+    <div class="muted" style="font-size:12px">Cada mensagem já vai com o nome e o link da agenda da pessoa. O WhatsApp não deixa mandar sozinho: toque em <b>Enviar</b>, confira e mande. Use <b>▶ Próximo</b> para ir um por um.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn pri" onclick="avsProximo()">▶ Próximo não enviado</button><input placeholder="Buscar nome…" value="${esc(AVS.q)}" oninput="AVS.q=this.value;clearTimeout(window.avsT);window.avsT=setTimeout(admDraw,300)" style="flex:1;min-width:160px;margin:0">
+      ${nEnv ? '<button class="btn" onclick="if(confirm(\'Zerar a marcação de enviados?\')){lsSet(avsChave(),\'{}\');admDraw()}">Zerar enviados</button>' : ''}</div>
+    <div style="max-height:460px;overflow:auto;margin-top:8px">${P.map((p, i) => `<div class="prow"><div class="g"><b>${env[p.tel] ? '✅ ' : ''}${esc(p.nome)}</b><span class="muted" style="font-size:12px">${esc(p.completo || '')}${p.completo ? ' · ' : ''}${esc(fmtTelBr(p.tel))}</span></div><button class="btn ${env[p.tel] ? '' : 'pri'}" onclick="avsEnviar(${i})">📲 ${env[p.tel] ? 'Enviar de novo' : 'Enviar'}</button></div>`).join('') || '<div class="muted">Ninguém com celular encontrado.</div>'}</div></div>
+  <div class="card"><h3 style="margin:0 0 4px;font-size:15px">3️⃣ Mostrar no app</h3>
+    <div class="muted" style="font-size:12px">Aparece em destaque na agenda individual e nos links dos eventos, até a pessoa tocar em "Entendi". No app, {nome} vira "pessoal" e {agenda} vira "a sua agenda é esta página".</div>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:8px;text-transform:none;font-size:14px"><input type="checkbox" id="avM" ${AVS.mostrar ? 'checked' : ''} onchange="AVS.mostrar=this.checked" style="width:auto;margin:0"> Mostrar este aviso no app</label>
+    <label style="max-width:240px">Até o dia (opcional)<input type="date" id="avA" value="${esc(AVS.ate || '')}" onchange="AVS.ate=this.value"></label>
+    <button class="btn pri" style="margin-top:8px" onclick="avsSalvar()">💾 Salvar aviso do app</button>
+    ${AVS.d.aviso && AVS.d.aviso.mostrar ? `<div class="muted" style="font-size:12px;margin-top:6px">No app agora: aviso salvo em ${esc(AVS.d.aviso.em)}${AVS.d.aviso.ate ? ' · até ' + esc(AVS.d.aviso.ate.split('-').reverse().join('/')) : ''}.</div>` : ''}</div>`;
+}
+function fmtTelBr(t) { t = String(t || ''); const n = t.replace(/^55/, ''); return n.length >= 10 ? '(' + n.slice(0, 2) + ') ' + n.slice(2, n.length - 4) + '-' + n.slice(-4) : t; }
+function avsCopiar() { const t = avsTexto(null); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => avisar('📋 Texto copiado. Cole no grupo.'), () => prompt('Copie o texto:', t)); }
+function avsEnviar(i) {
+  const p = window.AVP[i]; window.open('https://wa.me/' + p.tel + '?text=' + encodeURIComponent(avsTexto(p)), '_blank');
+  const env = avsEnviados(); env[p.tel] = Date.now(); lsSet(avsChave(), JSON.stringify(env)); admDraw();
+}
+function avsProximo() {
+  const env = avsEnviados(), i = (window.AVP || []).findIndex(p => !env[p.tel]);
+  if (i < 0) return avisar('✅ Todos da lista já receberam.');
+  avsEnviar(i);
+}
+async function avsSalvar() {
+  try { const txtApp = String(AVS.txt || '').replace(/\{nome\}/gi, 'pessoal').replace(/\{agenda\}/gi, 'a sua agenda é esta página').replace(/\{cadastro\}/gi, (AVS.d || {}).cadastro || '');
+    const r = await admPost({ acao: 'adm_aviso_salvar', txt: txtApp, ate: AVS.ate || '', mostrar: !!AVS.mostrar }); AVS.d.aviso = r.aviso; avisar(r.msg); admDraw(); }
+  catch (e) { alert(e.message || e); }
+}
+/** faixa do aviso na agenda e no link do evento (some depois do "Entendi" neste celular) */
+function avisoGeralHtml(a) {
+  if (!a || !a.txt || lsGet('aviso_lido_' + a.id)) return '';
+  const linkar = t => esc(t).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/\*([^*\n]+)\*/g, '<b>$1</b>');
+  return `<div class="card" id="avisoGeral" style="border:2px solid var(--accent)"><h3 style="margin:0 0 6px;font-size:15px">📢 Aviso da coordenação</h3>
+    <div style="white-space:pre-wrap;font-size:14px;line-height:1.45">${linkar(a.txt)}</div>
+    <button class="btn pri" style="margin-top:10px;width:100%;justify-content:center" onclick="lsSet('aviso_lido_${esc(a.id)}','1');document.getElementById('avisoGeral').remove()">👍 Entendi</button></div>`;
+}
 /* ----- funções e cachês da pessoa (agenda individual) ----- */
 function cacheCardHtml() {
   const c = S.cache;
@@ -1274,6 +1356,10 @@ function abrirAddFuncao() {
 /* ----- ponto dentro da agenda individual ----- */
 function pontoCardHtml() {
   const p = S.ponto;
+  if (p && p.aviso && !p.erro) return avisoGeralHtml(p.aviso) + pontoCardHtml2(p);
+  return pontoCardHtml2(p);
+}
+function pontoCardHtml2(p) {
   if (!p) return `<div class="card ponto"><h3>⏱ Horário de hoje</h3><div class="muted" style="font-size:13px">Carregando…</div></div>`;
   if (p.erro) return `<div class="card ponto"><h3>⏱ Horário de hoje</h3><div class="muted" style="font-size:13px">⚠ ${esc(p.erro)}</div></div>`;
   const hojeP = p.hoje || nowLocal().slice(0, 10);
@@ -1377,6 +1463,7 @@ async function initEvento() {
     app.innerHTML = `
     <header>${logoHtml()}<div><h1>${esc(ev.nome)}</h1><div class="sub">${esc([ev.os, ev.local, per].filter(Boolean).join(' · '))}</div></div></header>
     ${faixaTema()}
+    ${avisoGeralHtml(d.aviso)}
     ${d.info ? `<div class="card"><h3 style="margin:0;font-size:15px">ℹ Informações do evento</h3>${infoEvHtml(d.info)}</div>` : ''}
     ${passeOk() ? '<div class="qrok">▣ QR Code conferido. Agora toque em Check-in ou Check-out.</div>' : ''}
     ${(window.MSG_CORR = d.msgCorrecao || window.MSG_CORR, d.correcoes && d.correcoes.length) ? `<div class="card" style="border-color:var(--red)"><h3 style="margin:0 0 8px;font-size:15px">⚠ Correção de horário pedida</h3>${corrHtml(d.correcoes, '{ e: EV }', 'window.RECARREGAR_EV', true)}</div>` : ''}
@@ -2025,7 +2112,7 @@ function exclusoesHtml() {
         ${x.restaurado ? '' : `<button class="btn" onclick="exRestaurar('${esc(x.id)}')">↩ Restaurar</button>`}<button class="btn" title="Apagar de vez" onclick="exApagar('${esc(x.id)}')">✕</button></div>`)
         .filter((h, i, a) => a.indexOf(h) === i).join('') : '<div class="muted">A Lixeira está vazia.</div>'}</div>`;
 }
-const AD = { tab: ['reg', 'links', 'chat', 'grade', 'escala', 'coordg', 'acessos', 'cont', 'km', 'posto', 'conv', 'fech', 'compr', 'exc', 'hist', 'regra'].includes(new URLSearchParams(location.search).get('tab')) ? new URLSearchParams(location.search).get('tab') : 'reg', ev: '', q: '', d: null };
+const AD = { tab: ['reg', 'links', 'chat', 'grade', 'escala', 'coordg', 'acessos', 'cont', 'km', 'posto', 'conv', 'fech', 'compr', 'aviso', 'exc', 'hist', 'regra'].includes(new URLSearchParams(location.search).get('tab')) ? new URLSearchParams(location.search).get('tab') : 'reg', ev: '', q: '', d: null };
 /* WhatsApp no computador: o app do Windows troca emojis por "?" quando a mensagem vem por link (wa.me).
    No computador abrimos pelo WhatsApp Web, que recebe o texto certinho; no celular continua no app. */
 const WA_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
@@ -3051,7 +3138,7 @@ function admDraw() {
   const D = AD.d, app = document.getElementById('app');
   const nChat = AD.chat ? AD.chat.naoLidas : 0;
   const nCont = (D.contestacoes || []).filter(c => c.status === 'ABERTA' || c.status === 'EM ANÁLISE').length;
-  const tabs = [['reg', 'Registros'], ['links', 'Links de check-in'], ['chat', '💬 Atendimento' + (nChat ? ` (${nChat})` : '')], ['grade', '🗓 Grade do mês'], ['escala', 'Escala'], ['coordg', '🧾 Cadastro' + ((D.segPend || []).length ? ` (🔒${D.segPend.length})` : '')], ['acessos', '🔐 Acessos'], ['cont', '💰 Contestações' + (nCont ? ` (${nCont})` : '')], ['km', '🚗 Km' + (KMA.d && KMA.d.pend ? ` (${KMA.d.pend})` : '')], ['posto', '📍 Posto fixo' + pfSinal()], ['conv', '📣 Convocação'], ['fech', '🧾 Fechamento'], ['compr', '🚗 Comprovantes' + (D.comprPend ? ` (${D.comprPend})` : '')], ['exc', '🗑 Exclusões'], ['hist', '🕘 Histórico'], ['regra', '⚙ Configurações']];
+  const tabs = [['reg', 'Registros'], ['links', 'Links de check-in'], ['chat', '💬 Atendimento' + (nChat ? ` (${nChat})` : '')], ['grade', '🗓 Grade do mês'], ['escala', 'Escala'], ['coordg', '🧾 Cadastro' + ((D.segPend || []).length ? ` (🔒${D.segPend.length})` : '')], ['acessos', '🔐 Acessos'], ['cont', '💰 Contestações' + (nCont ? ` (${nCont})` : '')], ['km', '🚗 Km' + (KMA.d && KMA.d.pend ? ` (${KMA.d.pend})` : '')], ['posto', '📍 Posto fixo' + pfSinal()], ['conv', '📣 Convocação'], ['aviso', '📢 Avisos'], ['fech', '🧾 Fechamento'], ['compr', '🚗 Comprovantes' + (D.comprPend ? ` (${D.comprPend})` : '')], ['exc', '🗑 Exclusões'], ['hist', '🕘 Histórico'], ['regra', '⚙ Configurações']];
   let body = '';
   if (AD.tab === 'chat') {
     const C = AD.chat || { conversas: [], msgs: [], ativo: true };
@@ -3255,6 +3342,8 @@ function admDraw() {
     body = fechAdmHtml();
   } else if (AD.tab === 'compr') {
     body = cpaHtml();
+  } else if (AD.tab === 'aviso') {
+    body = avsHtml();
   } else if (AD.tab === 'conv') {
     body = convHtml();
   } else if (AD.tab === 'grade') {
