@@ -568,7 +568,8 @@ document.addEventListener('visibilitychange', () => { if (!TESTE && !document.hi
 setTimeout(() => { filaBarra(); if (!TESTE && filaLer().length) filaEnviar(); }, 2500);
 const nowLocal = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 const fmtH = h => { const m = Math.round((+h || 0) * 60); return Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0'); };
-const calcHtml = c => c ? `<div class="calc"><div><b>${fmtH(c.horas)}</b>trabalhadas</div><div><b>${c.diarias}</b>diária${c.diarias > 1 ? 's' : ''}</div><div><b>${fmtH(c.extra)}</b>horas adicionais</div></div>` : '';
+const dFmt = n => String(n == null ? '' : Math.round(n * 100) / 100).replace('.', ',');
+const calcHtml = c => c ? `<div class="calc"><div><b>${fmtH(c.horas)}</b>trabalhadas</div><div><b>${dFmt(c.diarias)}</b>${c.viagem ? 'diária (✈️ viagem)' : 'diária' + (c.diarias > 1 ? 's' : '')}</div><div><b>${fmtH(c.extra)}</b>horas adicionais</div></div>` : '';
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
 function closeP() { document.getElementById('pm').style.display = 'none'; }
@@ -914,7 +915,7 @@ async function abrirContestacao(ctx) {
   const minhas = D.minhas.map(c => `<div class="prow" style="flex-wrap:wrap"><div class="g" style="flex-basis:100%"><b style="font-size:14px">Quinzena ${esc(c.quinzena)}${c.evento ? ' · ' + esc(c.evento) : ''}</b>
     <span class="muted" style="font-size:12px">Enviada ${esc(c.criada)} · trabalhou ${esc(c.trab)} · recebeu ${esc(c.receb)}</span>${contStHtml(c)}
     ${c.resposta ? `<div style="font-size:13px;margin-top:6px;padding:8px 10px;border-radius:9px;background:var(--panel)"><b>Resposta da administração:</b> ${esc(c.resposta)}${c.previsao ? `<br><b>Previsão de pagamento:</b> ${esc(c.previsao)}` : ''}</div>` : ''}</div></div>`).join('');
-  const resumo = z => z && typeof z.escalados === 'number' ? `Na escala: <b>${z.escalados}</b> dia(s) · nos horários: <b>${z.diariasPonto}</b> diária(s)${z.eventos.length ? ' · ' + esc(z.eventos.join(', ')) : ''}` : '';
+  const resumo = z => z && typeof z.escalados === 'number' ? `Na escala: <b>${z.escalados}</b> dia(s) · nos horários: <b>${dFmt(z.diariasPonto)}</b> diária(s)${z.eventos.length ? ' · ' + esc(z.eventos.join(', ')) : ''}` : '';
   el.innerHTML = `<div class="box"><h3>💰 Contestação de diárias</h3>
     <div class="muted" style="font-size:12px">${esc(D.regra)} Se você não recebeu a quantidade certa de diárias, conte aqui: a administração é avisada e responde pelo WhatsApp.</div>
     ${minhas ? `<div class="muted" style="font-size:11px;margin-top:12px;text-transform:uppercase;letter-spacing:.5px;font-weight:700">Minhas contestações</div>${minhas}` : ''}
@@ -961,13 +962,13 @@ async function abrirRelatorio(ctx) {
   catch (e) { el.innerHTML = `<div class="box"><h3>📄 Relatório de horas</h3><div class="msg-err">⚠ ${esc(e.message || e)}</div><div class="acts">${ctx.e ? '<button class="btn" id="rOutro">Outro nome</button>' : ''}<button class="btn pri" onclick="closeP()">Fechar</button></div></div>`;
     const ro = document.getElementById('rOutro'); if (ro) ro.onclick = () => abrirRelatorio({ e: ctx.e }); return; }
   const txt = g => '*Relatório de horas · ' + g.evento + '*\n' + d.nome + '\n' + g.dias.map(x => x.in + ' → ' + (x.out || 'em andamento') + (x.calc ? ' · ' + fmtH(x.calc.horas) + (x.calc.extra ? ' (adicional ' + fmtH(x.calc.extra) + ')' : '') : '')).join('\n') +
-    '\n*Total: ' + fmtH(g.total.horas) + ' · ' + g.total.diarias + ' diária' + (g.total.diarias !== 1 ? 's' : '') + ' · horas adicionais ' + fmtH(g.total.extra) + '*' + (g.pendentes ? '\n(' + g.pendentes + ' dia(s) aguardando confirmação do horário)' : '');
+    '\n*Total: ' + fmtH(g.total.horas) + ' · ' + dFmt(g.total.diarias) + ' diária' + (g.total.diarias !== 1 ? 's' : '') + ' · horas adicionais ' + fmtH(g.total.extra) + '*' + (g.pendentes ? '\n(' + g.pendentes + ' dia(s) aguardando confirmação do horário)' : '');
   window.RL = d.eventos.map(txt);
   el.innerHTML = `<div class="box"><h3>📄 Relatório de horas</h3><div class="muted" style="font-size:13px">${esc(d.nome)} · diária de ${d.cfg.base} h, horas adicionais até ${fmtH(d.cfg.limite)}</div>
     ${d.eventos.map((g, i) => `<div style="margin-top:14px;border:1px solid var(--line);border-radius:12px;padding:12px">
       <b>${esc(g.evento)}</b><span class="muted" style="font-size:12px">${g.os ? ' · ' + esc(g.os) : ''}</span>
       ${g.dias.map(x => `<div class="prow" style="padding:6px 0"><div class="g"><span style="font-size:13px">${esc(x.in)} → ${x.out ? esc(x.out) : '<b style="color:var(--amber)">em andamento</b>'}</span>${x.role ? `<span class="muted" style="font-size:11px;display:block">${esc(x.role)}</span>` : ''}</div>
-        <div style="font-size:12px;text-align:right">${x.calc ? `<b>${fmtH(x.calc.horas)}</b><span class="muted">${x.calc.diarias} diária${x.calc.diarias > 1 ? 's' : ''}${x.calc.extra ? ' · adicional ' + fmtH(x.calc.extra) : ''}</span>` : (x.out ? '<span style="color:var(--amber)">⏳ aguardando confirmação</span>' : '')}</div></div>`).join('')}
+        <div style="font-size:12px;text-align:right">${x.calc ? `<b>${fmtH(x.calc.horas)}</b><span class="muted">${dFmt(x.calc.diarias)} diária${x.calc.diarias > 1 ? 's' : ''}${x.calc.extra ? ' · adicional ' + fmtH(x.calc.extra) : ''}</span>` : (x.out ? '<span style="color:var(--amber)">⏳ aguardando confirmação</span>' : '')}</div></div>`).join('')}
       ${calcHtml(g.total)}
       ${g.pendentes ? `<div class="muted" style="font-size:12px;color:var(--amber)">⏳ ${g.pendentes} dia(s) ainda aguardando a confirmação do horário: entram no total depois de confirmados.</div>` : ''}
       ${g.abertos ? `<div class="muted" style="font-size:12px">${g.abertos} check-in ainda sem check-out.</div>` : ''}
@@ -1382,7 +1383,7 @@ function pontoCardHtml2(p) {
   (p.diasPendentes || []).forEach(d => rows.push(`<div class="prow"><div class="g"><b>${esc(d.evento)} · ${esc(d.diaBr)}</b><span class="muted" style="font-size:12px;color:var(--amber)">⚠ Dia escalado sem registro (falta entrada e saída)</span></div>
     <button class="btn" onclick="${act({ acao: 'checkin', sub: d.evento + ' · dia ' + d.diaBr, evento: d.key, role: d.role, dia: d.dia, qr: !!d.qr, exigir: !!d.exigir, depois: loadPonto })}">${d.qr ? '▣ ' : ''}Registrar dia</button></div>`));
   const rec = p.recentes.slice(0, 3).map(r => `<div class="prow"><div class="g"><b>${esc(r.evento)}</b><span class="muted" style="font-size:12px">${esc(r.in)} → ${esc(r.out)}</span></div>
-    <div style="text-align:right;font-size:12px"><b>${r.calc ? r.calc.diarias + ' diária' + (r.calc.diarias > 1 ? 's' : '') : ''}</b><span class="muted">${r.calc ? fmtH(r.calc.horas) + (r.calc.extra ? ' · adicional ' + fmtH(r.calc.extra) : '') : (r.conf ? '⏳ em conferência' : '')}</span></div></div>`).join('');
+    <div style="text-align:right;font-size:12px"><b>${r.calc ? dFmt(r.calc.diarias) + ' diária' + (r.calc.diarias > 1 ? 's' : '') + (r.calc.viagem ? ' ✈️' : '') : ''}</b><span class="muted">${r.calc ? fmtH(r.calc.horas) + (r.calc.extra ? ' · adicional ' + fmtH(r.calc.extra) : '') : (r.conf ? '⏳ em conferência' : '')}</span></div></div>`).join('');
   window.PQ = p.coordena || [];
   const coord = window.PQ.map((c, i) => `<div class="prow" style="flex-wrap:wrap"><div class="g"><b>▣ ${esc(c.nome)}</b><span class="muted" style="font-size:12px">Você é o responsável · mostre o QR Code para a equipe</span></div>
     <button class="btn pri" onclick="mostrarQR({ t: TOKEN, ev: window.PQ[${i}].key })">Mostrar QR Code</button>
@@ -1477,7 +1478,7 @@ async function initEvento() {
       <button class="btn" style="width:100%;justify-content:center;margin-top:8px" onclick="abrirComprovante({ e: EV, evento: window.EV_KEY, eventoNome: window.EV_NOME })">🚗 Enviar comprovante (Uber / reembolso)</button>
       <button class="btn" style="width:100%;justify-content:center;margin-top:8px" onclick="abrirContestacao({ e: EV })">💰 Contestação de diárias</button>
       <div class="muted" style="font-size:12px;margin-top:10px">Diária de ${d.cfg.base} h · horas adicionais até ${fmtH(d.cfg.limite)}, depois conta outra diária.${d.exigir ? (d.lugar ? ` · 📍 Registro liberado a até ${d.lugar.raio} m de ${esc(d.lugar.nome)}.` : ' · 📍 Localização obrigatória.') : ''}${d.qr ? ' · ▣ Escaneie o QR Code na tela do responsável.' : ''}</div></div>
-    ${hist.length ? `<div class="card"><h3 style="margin:0 0 6px;font-size:15px">Seus registros neste celular</h3>${hist.map(h => `<div class="prow"><div class="g"><span class="muted" style="font-size:12px">${esc(h.in)} → ${esc(h.out)}</span></div><div style="font-size:12px;text-align:right"><b>${h.calc.diarias} diária${h.calc.diarias > 1 ? 's' : ''}</b><span class="muted">${fmtH(h.calc.horas)}${h.calc.extra ? ' · adicional ' + fmtH(h.calc.extra) : ''}</span></div></div>`).join('')}</div>` : ''}
+    ${hist.length ? `<div class="card"><h3 style="margin:0 0 6px;font-size:15px">Seus registros neste celular</h3>${hist.map(h => `<div class="prow"><div class="g"><span class="muted" style="font-size:12px">${esc(h.in)} → ${esc(h.out)}</span></div><div style="font-size:12px;text-align:right"><b>${dFmt(h.calc.diarias)} diária${h.calc.diarias > 1 ? 's' : ''}</b><span class="muted">${fmtH(h.calc.horas)}${h.calc.extra ? ' · adicional ' + fmtH(h.calc.extra) : ''}</span></div></div>`).join('')}</div>` : ''}
     <div id="alertaCard">${alertaCardHtml()}</div>
     <div class="foot">Os registros vão direto para a coordenação.</div>`;
     document.getElementById('bIn').onclick = () => ponto('checkin');
@@ -1506,7 +1507,7 @@ function fechPeriodoHtml(D, F, pre) {
 }
 function fechEventoHtml(e) {
   return `<div style="padding:8px 0;border-top:1px dashed var(--line);font-size:13px"><b>${esc(e.evento)}</b> <span class="muted">· ${esc(e.dias)}${e.funcoes ? ' · ' + esc(e.funcoes) : ''}</span><br>
-    <span>${!e.diarias && e.escala && !e.pend ? '<span style="color:var(--amber)">⚠ escalado, sem registro de horário</span> · ' : ''}${e.diarias} diária(s)${e.extra ? ' · adicional ' + fmtH(e.extra) : ''}${e.refeicao ? ' · refeição ' + brlC(e.refeicao) : ''}${e.valor ? ' · <b>' + brlC(e.valor) + '</b>' : ''}${e.semValor ? ` · <span style="color:var(--amber)">${e.semValor} sem cachê cadastrado</span>` : ''}${e.pend ? ` · <span style="color:var(--amber)">${e.pend} pendente(s)</span>` : ''}</span>
+    <span>${!e.diarias && e.escala && !e.pend ? '<span style="color:var(--amber)">⚠ escalado, sem registro de horário</span> · ' : ''}${dFmt(e.diarias)} diária(s)${e.extra ? ' · adicional ' + fmtH(e.extra) : ''}${e.refeicao ? ' · refeição ' + brlC(e.refeicao) : ''}${e.valor ? ' · <b>' + brlC(e.valor) + '</b>' : ''}${e.semValor ? ` · <span style="color:var(--amber)">${e.semValor} sem cachê cadastrado</span>` : ''}${e.pend ? ` · <span style="color:var(--amber)">${e.pend} pendente(s)</span>` : ''}</span>
     ${e.fora.map(f => `<div style="font-size:12px;margin-top:4px;color:var(--amber)">↪ ${esc(f.dias)} (${f.n} dia${f.n > 1 ? 's' : ''}) ${f.depois ? 'ficam para' : 'entram na'} a quinzena ${esc(f.quinzena)} · pagamento até ${esc(f.pagFmt)}</div>`).join('')}</div>`;
 }
 function fechCabecalho(D) {
@@ -1533,7 +1534,7 @@ function fechAdmHtml() {
   D.pessoas.forEach(p => p.obs.forEach(o => obs.push([p.nome, o])));
   const prox = obs.filter(([, o]) => o.startsWith('📌')), outras = obs.filter(([, o]) => !o.startsWith('📌'));
   const linhas = D.pessoas.map(p => `<div class="prow" style="flex-wrap:wrap;cursor:pointer" onclick="fcAbrir('${esc(p.key)}')"><div class="g" style="flex:1"><b>${esc(p.nome)}</b>
-      <span class="muted" style="font-size:12px">${p.eventos.length} evento(s) · escalado ${p.tot.escala} dia(s) · ${p.tot.diarias} diária(s)${p.tot.semRegistro ? ` · <span style="color:var(--amber)">${p.tot.semRegistro} sem registro</span>` : ''}${p.tot.extra ? ' · adicional ' + fmtH(p.tot.extra) : ''}${p.funcoes ? ' · ' + esc(p.funcoes) : ''}</span>
+      <span class="muted" style="font-size:12px">${p.eventos.length} evento(s) · escalado ${p.tot.escala} dia(s) · ${dFmt(p.tot.diarias)} diária(s)${p.tot.semRegistro ? ` · <span style="color:var(--amber)">${p.tot.semRegistro} sem registro</span>` : ''}${p.tot.extra ? ' · adicional ' + fmtH(p.tot.extra) : ''}${p.funcoes ? ' · ' + esc(p.funcoes) : ''}</span>
       ${p.obs.some(o => o.startsWith('📌')) ? '<span style="font-size:12px;color:var(--amber)">↪ tem diárias na próxima quinzena</span>' : ''}</div>
       <div style="text-align:right"><b>${brlC(p.total)}</b>${p.tot.refeicao ? `<div class="muted" style="font-size:11px">inclui refeição ${brlC(p.tot.refeicao)}</div>` : ''}</div>
       ${FC.aberto[p.key] ? `<div style="flex-basis:100%">${p.eventos.map(fechEventoHtml).join('')}</div>` : ''}</div>`).join('');
@@ -1541,7 +1542,7 @@ function fechAdmHtml() {
     <div class="card">${fechCabecalho(D)}
       <div style="display:flex;flex-wrap:wrap;gap:16px;margin-top:12px;font-size:13px">
         <div><div class="muted" style="font-size:11px">TÉCNICOS</div><b style="font-size:18px">${T.pessoas}</b></div>
-        <div><div class="muted" style="font-size:11px">DIÁRIAS</div><b style="font-size:18px">${T.diarias}</b></div>
+        <div><div class="muted" style="font-size:11px">DIÁRIAS</div><b style="font-size:18px">${dFmt(T.diarias)}</b></div>
         <div><div class="muted" style="font-size:11px">HORAS ADICIONAIS</div><b style="font-size:18px">${fmtH(T.extra)}</b></div>
         <div><div class="muted" style="font-size:11px">REFEIÇÃO</div><b style="font-size:18px">${brlC(T.refeicao)}</b></div>
         <div><div class="muted" style="font-size:11px">TOTAL</div><b style="font-size:18px;color:var(--accent)">${brlC(T.valor + T.refeicao)}</b></div></div>
@@ -1568,11 +1569,11 @@ function fechImprimir(D, adm) {
   if (!D) return;
   const ps = adm ? D.pessoas : (D.pessoa ? [D.pessoa] : []);
   const w = window.open('', '_blank'); if (!w) return avisar('Libere pop-ups para imprimir.');
-  const ev = e => `<tr><td>${esc(e.evento)}</td><td>${esc(e.dias)}</td><td>${esc(e.funcoes)}</td><td>${e.diarias}</td><td>${e.extra ? fmtH(e.extra) : ''}</td><td>${e.refeicao ? brlC(e.refeicao) : ''}</td><td>${e.valor ? brlC(e.valor) : ''}</td></tr>`;
+  const ev = e => `<tr><td>${esc(e.evento)}</td><td>${esc(e.dias)}</td><td>${esc(e.funcoes)}</td><td>${dFmt(e.diarias)}</td><td>${e.extra ? fmtH(e.extra) : ''}</td><td>${e.refeicao ? brlC(e.refeicao) : ''}</td><td>${e.valor ? brlC(e.valor) : ''}</td></tr>`;
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Fechamento ${esc(D.txt)}</title><style>body{font:13px Arial,sans-serif;margin:24px;color:#111}h1{font-size:18px;margin:0}h2{font-size:14px;margin:18px 0 4px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}.obs{font-size:12px;margin:3px 0}.m{color:#555;font-size:12px}</style></head><body>
     <h1>${esc(VIS.nome || 'Escala Técnica')} · Fechamento ${D.quinzena ? 'quinzena ' + esc(D.quinzena) : esc(D.txt)}</h1>
     <div class="m">${D.pagFmt ? 'Pagamento até ' + esc(D.pagFmt) + ' · ' : ''}${esc(D.regra)}</div>
-    ${adm ? `<div class="m">Total: ${D.totais.pessoas} técnico(s) · ${D.totais.diarias} diária(s) · ${brlC(D.totais.valor + D.totais.refeicao)}</div>` : ''}
+    ${adm ? `<div class="m">Total: ${D.totais.pessoas} técnico(s) · ${dFmt(D.totais.diarias)} diária(s) · ${brlC(D.totais.valor + D.totais.refeicao)}</div>` : ''}
     ${ps.map(p => `<h2>${esc(p.nome)} — ${brlC(p.total)}</h2><table><tr><th>Evento</th><th>Dias</th><th>Função</th><th>Diárias</th><th>Adicional</th><th>Refeição</th><th>Valor</th></tr>${p.eventos.map(ev).join('')}</table>
       ${p.obs.map(o => `<div class="obs">${esc(o)}</div>`).join('')}`).join('') || '<p>Sem diárias neste período.</p>'}
     <script>setTimeout(()=>print(),300)<\/script></body></html>`);
@@ -1589,7 +1590,7 @@ async function abrirFechamento(q, de, ate) {
   const D = FT.D, p = D.pessoa;
   el.innerHTML = `<div class="box" style="max-height:88vh;overflow:auto"><h3>💰 Minhas diárias por quinzena</h3>${fechPeriodoHtml(D, FT, 'ft')}
     <div style="margin-top:12px">${fechCabecalho(D)}</div>
-    ${p ? `<div style="margin-top:10px;font-size:14px">${p.tot.diarias} diária(s)${p.tot.extra ? ' · adicional ' + fmtH(p.tot.extra) : ''} · <b>${brlC(p.total)}</b>${p.tot.refeicao ? ` <span class="muted" style="font-size:12px">(inclui refeição ${brlC(p.tot.refeicao)})</span>` : ''}</div>
+    ${p ? `<div style="margin-top:10px;font-size:14px">${dFmt(p.tot.diarias)} diária(s)${p.tot.extra ? ' · adicional ' + fmtH(p.tot.extra) : ''} · <b>${brlC(p.total)}</b>${p.tot.refeicao ? ` <span class="muted" style="font-size:12px">(inclui refeição ${brlC(p.tot.refeicao)})</span>` : ''}</div>
       ${p.eventos.map(fechEventoHtml).join('')}
       ${p.obs.length ? `<div style="margin-top:10px;padding:8px 10px;border-radius:9px;background:var(--panel);font-size:12px">${p.obs.map(o => `<div style="margin:3px 0">${esc(o)}</div>`).join('')}</div>` : ''}`
     : '<div class="muted" style="margin-top:12px">Você não tem diárias neste período.</div>'}
@@ -3237,7 +3238,7 @@ function admDraw() {
         ${regs.map((r, i) => `<div class="prow" style="align-items:flex-start"><div class="g"><b>${esc(r.nome)}</b><span class="muted" style="font-size:12px">${esc(r.evento)} · ${esc(r.origem || '')}</span>
           <div style="font-size:13px;margin-top:4px">${esc(r.in)} ${mapa(r.locIn)} → ${r.out ? esc(r.out) + ' ' + mapa(r.locOut) : '<b style="color:var(--amber)">sem saída</b>'}${r.dist !== '' && r.dist != null ? ` <span class="muted">(${r.dist} m do local)</span>` : ''}</div>
           ${r.calc && r.calc.horas > 24 ? `<div style="font-size:12px;color:var(--red);margin-top:2px">⚠ Mais de 24 h no mesmo registro: o certo é um registro por dia. Toque em ✎ e feche com a saída do primeiro dia.</div>` : ''}
-          ${r.calc ? `<div style="font-size:12px;margin-top:2px"><b>${r.calc.diarias} diária${r.calc.diarias > 1 ? 's' : ''}</b> · ${fmtH(r.calc.horas)} · adicional ${fmtH(r.calc.extra)}</div>` : ''}
+          ${r.calc ? `<div style="font-size:12px;margin-top:2px"><b>${dFmt(r.calc.diarias)} diária${r.calc.diarias > 1 ? 's' : ''}</b> · ${fmtH(r.calc.horas)} · adicional ${fmtH(r.calc.extra)}</div>` : ''}
           ${r.almoco || r.janta ? `<div class="muted" style="font-size:12px">Almoço: ${esc(r.almoco || '—')} · Janta: ${esc(r.janta || '—')}</div>` : ''}
           ${r.obs ? `<div class="muted" style="font-size:12px">${esc(r.obs)}</div>` : ''}${r.editado ? `<div class="muted" style="font-size:11px;${/^[⏳⚠]/.test(r.editado) ? 'color:var(--amber)' : ''}">${/^[⏳⚠✔]/.test(r.editado) ? '' : '✎ '}${esc(r.editado)}</div>` : ''}</div>
           <div style="display:flex;flex-direction:column;gap:6px"><button class="btn" onclick="admEditar(window.AR[${i}])">✎</button><button class="btn" onclick="admExcluir(window.AR[${i}])">🗑</button></div></div>`).join('') || '<div class="muted">Nenhum registro.</div>'}</div>`;
@@ -3413,6 +3414,8 @@ function admDraw() {
       <div class="muted" style="font-size:12px">Horas corridas, sem desconto de almoço. Até a diária = 1 diária; passou = horas adicionais; se as horas adicionais passarem do limite, vira outra diária.</div>
       <div class="pm" style="position:static;display:block;background:none;padding:0"><label>Horas de uma diária<input id="rB" type="number" step="0.5" value="${c.base}"></label>
       <label>Horas adicionais máximas antes de virar outra diária (horas, ex.: 5.5 = 5h30)<input id="rL" type="number" step="0.25" value="${c.limite}"></label>
+      <label>✈️ Dia de VIAGEM paga quantas diárias (0.5 = meia diária)<input id="rV" type="number" step="0.25" min="0" max="3" value="${c.viagem != null ? c.viagem : 0.5}"></label>
+      <div class="muted" style="font-size:12px;margin-top:-4px">Vale para o dia marcado como VIAGEM na linha OPERAÇÃO da grade: o check-in/check-out desse dia conta esse valor fixo, sem horas adicionais.</div>
       <label style="display:flex;gap:8px;align-items:center;text-transform:none;font-size:14px;color:var(--text)"><input id="rX" type="checkbox" style="width:auto;margin:0" ${c.exigirLocal ? 'checked' : ''}> Exigir localização no check-in (padrão dos eventos que ainda não têm configuração própria). Em cada evento vale o que estiver marcado em 📍 Local do check-in.</label>
       <label style="display:flex;gap:8px;align-items:center;text-transform:none;font-size:14px;color:var(--text)"><input id="rC" type="checkbox" style="width:auto;margin:0" ${c.chat !== false ? 'checked' : ''}> 💬 Chat de atendimento ativo nos links dos técnicos</label>
       <label>Prazo para registrar ou corrigir horário e usar o QR Code depois do evento<select id="rP">${[[36, '36 horas'], [48, '48 horas'], [72, '3 dias'], [168, '7 dias (padrão)'], [360, '15 dias'], [720, '30 dias'], [0, 'Sem limite']].map(([v, l]) => `<option value="${v}" ${(c.prazoH == null ? 168 : c.prazoH) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -3499,7 +3502,7 @@ function admDraw() {
   if (AD.tab === 'regra') {
     visualCardLigar(); nuvemCardLigar();
     document.getElementById('rGo').onclick = async () => {
-      try { await admPost({ acao: 'adm_regra', base: document.getElementById('rB').value, limite: document.getElementById('rL').value, exigir: document.getElementById('rX').checked, chat: document.getElementById('rC').checked, prazoH: document.getElementById('rP').value }); avisar('✅ Regra salva.'); await admCarregar(); admDraw(); } catch (e) { alert(e.message || e); }
+      try { await admPost({ acao: 'adm_regra', base: document.getElementById('rB').value, limite: document.getElementById('rL').value, exigir: document.getElementById('rX').checked, chat: document.getElementById('rC').checked, prazoH: document.getElementById('rP').value, viagem: document.getElementById('rV').value }); avisar('✅ Regra salva.'); await admCarregar(); admDraw(); } catch (e) { alert(e.message || e); }
     };
     document.getElementById('lGo').onclick = async () => {
       const m = document.getElementById('lMsg'); m.innerHTML = '<div class="muted" style="margin-top:8px">Procurando o endereço no mapa…</div>';
