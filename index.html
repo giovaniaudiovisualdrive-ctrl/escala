@@ -1421,6 +1421,7 @@ function infoEvHtml(i, compacto) {
   const L = [];
   if (i.endereco) L.push(`🗺️ <a href="${esc(i.mapa)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(i.endereco)}</a>`);
   if (i.acesso) L.push('🚪 ' + esc(i.acesso));
+  if (i.hospedagem) L.push('🏨 Hospedagem: <b>' + esc(i.hospedagem) + '</b>');
   if ((i.horarios || []).length) i.horarios.forEach(h => L.push(esc(h).replace(/(\d\d:\d\d)/g, '<b>$1</b>')));
   else {
   if (i.entrada) L.push('⏰ Chegada da equipe: <b>' + esc(i.entrada) + '</b>');
@@ -1691,13 +1692,16 @@ function kmDirigir() {
 function kmAbrir(i, tipo, op) {
   const k = S.ponto.km, livre = i < 0, d = livre ? { evento: 'Carro da empresa', diaBr: k.hojeBr, dia: k.hoje, key: '' } : window.KMD[i], r = d.reg, el = document.getElementById('pm'); KMF.foto = null;
   const frota = k.frota || [], fmtUso = u => u ? `<div style="font-size:12px;color:var(--amber);margin-top:4px">⚠ Consta em uso por ${esc(u.quem || '?')}${u.origem ? ' (' + esc(u.origem) + ')' : ''}${u.desde ? ' desde ' + new Date(u.desde).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}. Se você está com o carro, siga: fica anotado.</div>` : '';
-  const casa = (r && r.partida) || k.casa || lsGet('km_casa') || '';
-  el.innerHTML = `<div class="box"><h3>${tipo === 'saida' ? (livre ? '🏢 Começar a dirigir · carro da empresa' : '🚗 Começar a dirigir') : (r.carro ? '🏁 Devolver o carro' : '🏠 Chegada em casa')}</h3><div class="muted" style="font-size:13px">${livre ? 'Hoje, ' + esc(d.diaBr) : esc(d.evento) + ' · dia ' + esc(d.diaBr)}</div>
+  const casa = (r && r.partida && !/^HOSPEDAGEM: /.test(r.partida) ? r.partida : '') || k.casa || lsGet('km_casa') || '';
+  const hosp = !livre && d.hosp ? d.hosp : '';
+  const escolhaHtml = (id, rot) => hosp ? `<div style="margin-top:12px"><b style="font-size:14px">${rot}</b><div style="display:flex;gap:8px;margin-top:6px">${[['CASA', '🏠 Casa'], ['HOSPEDAGEM', '🏨 Hospedagem']].map(([v, l]) => `<button type="button" class="btn ${id}" data-v="${v}" style="flex:1;justify-content:center;padding:12px 8px">${l}</button>`).join('')}</div><div class="muted" style="font-size:12px;margin-top:4px">🏨 ${esc(hosp)}</div></div>` : '';
+  el.innerHTML = `<div class="box"><h3>${tipo === 'saida' ? (livre ? '🏢 Começar a dirigir · carro da empresa' : '🚗 Começar a dirigir') : (r.carro ? '🏁 Devolver o carro' : hosp ? '🏁 Chegada' : '🏠 Chegada em casa')}</h3><div class="muted" style="font-size:13px">${livre ? 'Hoje, ' + esc(d.diaBr) : esc(d.evento) + ' · dia ' + esc(d.diaBr)}</div>
     ${tipo === 'saida' && livre ? `<label>Para qual evento?<select id="kmEv"><option value="">Sem evento (uso do carro)</option>${(k.outros || []).map((o, j) => `<option value="${j}">${esc(o.evento)} · ${esc(o.diaBr)}</option>`).join('')}</select></label>` : ''}
     ${tipo === 'saida' && !livre && op && op.veic ? `<div class="qrok" style="margin:12px 0 0">${op.veic === 'DA EMPRESA' ? '🏢 Carro da empresa' : '🚙 Carro próprio'} · ${esc(d.evento)}</div>` : ''}
     ${tipo === 'saida' && !livre && !(op && op.veic) ? `<div style="margin-top:12px"><b style="font-size:14px">Com qual veículo você vai?</b>
         <div style="display:flex;gap:8px;margin-top:6px">${[['DA EMPRESA', '🏢 Veículo da empresa'], ['PRÓPRIO DO TÉCNICO', '🚙 Veículo próprio']].map(([v, l]) => `<button type="button" class="btn kmV" data-v="${v}" style="flex:1;justify-content:center;padding:12px 8px">${l}</button>`).join('')}</div></div>` : ''}
     ${tipo === 'saida' && frota.length ? `<div id="kmCarBox" style="display:none"><label>Qual carro da empresa?<select id="kmCar"><option value="">Escolha o carro…</option>${frota.map(v => `<option value="${esc(v.id)}">${esc(v.nome)}${v.odo ? ' · ' + kmFmt(v.odo) + ' km' : ''}</option>`).join('')}</select></label><div id="kmCarInfo"></div></div>` : ''}
+    ${tipo === 'saida' ? escolhaHtml('kmOr', 'Saindo de onde?') : escolhaHtml('kmDe', 'Chegando onde?')}
     ${tipo === 'saida' ? `<label id="kmPl">${livre ? 'De onde você está saindo com o carro' : 'De onde você está saindo (endereço da sua casa)'}<input id="kmP" value="${esc(livre ? '' : casa)}" placeholder="${livre ? 'Ex.: base da empresa, galpão' : 'Rua, número, bairro, cidade'}" autocomplete="street-address"></label>`
       : `<div class="qrok" style="margin:12px 0 0">Saída ${esc(r.hIn)} · odômetro <b>${kmFmt(r.odoIn)}</b> km</div>`}
     <div class="kmodo"><b>Odômetro ${tipo === 'saida' ? 'na saída' : 'na chegada'}</b>${odoHtml('kmO')}</div>
@@ -1708,7 +1712,16 @@ function kmAbrir(i, tipo, op) {
     <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" style="flex:1;justify-content:center" onclick="closeP()">Cancelar</button><button class="btn pri" style="flex:1;justify-content:center" id="kmGo">Registrar</button></div></div>`;
   el.style.display = 'grid'; odoLiga('kmO');
   KMF.veic = tipo === 'saida' ? (livre ? 'DA EMPRESA' : ((op && op.veic) || k.veic || lsGet('km_veic') || '')) : '';
-  KMF.car = null;
+  KMF.car = null; KMF.origem = hosp ? '' : 'CASA'; KMF.destino = hosp ? '' : 'CASA';   // com hospedagem: escolhe sempre
+  const ondePinta = () => {
+    document.querySelectorAll('.kmOr').forEach(b => { const on = b.dataset.v === KMF.origem; b.classList.toggle('pri', on); });
+    document.querySelectorAll('.kmDe').forEach(b => { const on = b.dataset.v === KMF.destino; b.classList.toggle('pri', on); });
+    const pl = document.getElementById('kmPl'), pi = document.getElementById('kmP');
+    if (pl && pi && hosp) { const h = KMF.origem === 'HOSPEDAGEM'; pl.style.display = h ? 'none' : ''; if (h) pi.dataset.casa = pi.dataset.casa || pi.value; }
+  };
+  document.querySelectorAll('.kmOr').forEach(b => b.onclick = () => { KMF.origem = b.dataset.v; ondePinta(); });
+  document.querySelectorAll('.kmDe').forEach(b => b.onclick = () => { KMF.destino = b.dataset.v; ondePinta(); });
+  ondePinta();
   const veicPinta = () => { document.querySelectorAll('.kmV').forEach(b => { const on = b.dataset.v === KMF.veic; b.classList.toggle('pri', on); b.style.outline = on ? '2px solid var(--accent)' : ''; });
     const cb = document.getElementById('kmCarBox'); if (cb) cb.style.display = KMF.veic === 'DA EMPRESA' ? '' : 'none'; };
   const kc = document.getElementById('kmCar');
@@ -1729,18 +1742,20 @@ function kmAbrir(i, tipo, op) {
     if (tipo === 'saida' && !KMF.veic) return msg('Escolha se vai com o veículo da empresa ou com o seu.');
     if (tipo === 'saida' && KMF.veic === 'DA EMPRESA' && frota.length && !KMF.car) return msg('Escolha qual carro da empresa.');
     if (tipo === 'saida' && KMF.car && KMF.car.odo && +document.getElementById('kmO').value.replace(/\D/g, '') < KMF.car.odo) return msg('O odômetro do carro já está em ' + kmFmt(KMF.car.odo) + ' km. Confira o número no painel.');
-    if (tipo === 'saida' && partida.length < 5) return msg('Informe o endereço de onde você está saindo.');
+    if (hosp && tipo === 'saida' && !KMF.origem) return msg('Escolha de onde está saindo: casa ou hospedagem.');
+    if (hosp && tipo === 'chegada' && !KMF.destino) return msg('Escolha onde chegou: casa ou hospedagem.');
+    if (tipo === 'saida' && KMF.origem !== 'HOSPEDAGEM' && partida.length < 5) return msg('Informe o endereço de onde você está saindo.');
     if (!odo) return msg('Digite o odômetro.');
     if (tipo === 'chegada' && +odo < r.odoIn) return msg('O odômetro da chegada precisa ser maior ou igual ao da saída (' + kmFmt(r.odoIn) + ' km).');
     if (k.foto && !KMF.foto) return msg('Tire a foto do odômetro.');
     go.disabled = true; go.textContent = 'Pegando o local…'; msg('');
     const lc = await pegarLocal(10000); go.textContent = 'Enviando…';
     const evL = livre ? (k.outros || [])[(document.getElementById('kmEv') || {}).value] : null;
-    const body = tipo === 'saida' ? { acao: 'km_partida', t: TOKEN, evento: livre ? (evL ? evL.key : '') : d.key, dia: livre ? (evL ? evL.dia : d.dia) : d.dia, partida, odo, foto: KMF.foto || '', loc: lc.loc || null, obs, veic: KMF.veic, vid: KMF.car ? KMF.car.id : '' }
-      : { acao: 'km_chegada', t: TOKEN, id: r.id, odo, foto: KMF.foto || '', loc: lc.loc || null, obs };
+    const body = tipo === 'saida' ? { acao: 'km_partida', t: TOKEN, evento: livre ? (evL ? evL.key : '') : d.key, dia: livre ? (evL ? evL.dia : d.dia) : d.dia, partida, origem: hosp ? KMF.origem : '', odo, foto: KMF.foto || '', loc: lc.loc || null, obs, veic: KMF.veic, vid: KMF.car ? KMF.car.id : '' }
+      : { acao: 'km_chegada', t: TOKEN, id: r.id, destino: hosp ? KMF.destino : '', odo, foto: KMF.foto || '', loc: lc.loc || null, obs };
     try {
       const res = await apiPost(body);
-      if (partida && !livre && KMF.veic !== 'DA EMPRESA') lsSet('km_casa', partida);
+      if (partida && !livre && KMF.veic !== 'DA EMPRESA' && KMF.origem !== 'HOSPEDAGEM') lsSet('km_casa', partida);
       if (tipo === 'saida' && KMF.veic) lsSet('km_veic', KMF.veic);
       KMF.foto = null; closeP(); avisar(res.msg || 'Registrado.'); loadPonto();
     } catch (e) { go.disabled = false; go.textContent = 'Registrar'; msg(e.semRede ? 'Sem internet agora. Tente de novo quando tiver sinal.' : (e.message || e)); }
@@ -3647,6 +3662,7 @@ function convHtml() {
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:10px">
       <label style="flex:3;min-width:200px;font-size:11px;color:var(--dim);text-transform:uppercase;font-weight:700;letter-spacing:.4px">Endereço<input id="cvE${ei}" value="${esc(e.endereco)}" placeholder="Rua, número, bairro, cidade" style="width:100%;box-sizing:border-box;margin-top:4px;padding:10px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:14px"></label>
       <label style="flex:3;min-width:200px;font-size:11px;color:var(--dim);text-transform:uppercase;font-weight:700;letter-spacing:.4px">Acesso (portaria, cadastro…)<input id="cvA${ei}" value="${esc(e.acesso || '')}" placeholder="Ex.: portaria 3, levar RG; cadastro feito pelo cliente" style="width:100%;box-sizing:border-box;margin-top:4px;padding:10px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:14px"></label></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:8px"><label style="flex:3;min-width:200px;font-size:11px;color:var(--dim);text-transform:uppercase;font-weight:700;letter-spacing:.4px">🏨 Hospedagem (hotel da equipe, se o evento for fora)<input id="cvHo${ei}" value="${esc(e.hospedagem || '')}" placeholder="Nome e endereço do hotel" style="width:100%;box-sizing:border-box;margin-top:4px;padding:10px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:14px"></label></div>
     ${e.temMontagem || e.montChegada || e.montTermino ? `<div style="font-size:12px;font-weight:700;margin-top:10px">🔧 Dias de montagem</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:4px">
       <label style="flex:1;min-width:95px;font-size:11px;color:var(--dim);text-transform:uppercase;font-weight:700;letter-spacing:.4px">Chegada na montagem<input id="cvMC${ei}" value="${esc(e.montChegada || '')}" placeholder="08:00" inputmode="numeric" style="width:100%;box-sizing:border-box;margin-top:4px;padding:10px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:14px"></label>
@@ -3909,7 +3925,7 @@ function convGrupo(ei) {
 async function convCfg(ei) {
   const e = CVS.d.eventos[ei];
   const v = id => document.getElementById(id + ei).value;
-  try { const r = await admPost({ acao: 'adm_conv_cfg', key: e.key, endereco: v('cvE'), entrada: v('cvH'), acesso: v('cvA'), inicio: v('cvI'), termino: v('cvF'), previsao: v('cvP'), ...(document.getElementById('cvMC' + ei) ? { montChegada: v('cvMC'), montTermino: v('cvMT') } : {}) }); avisar('✅ ' + r.msg); document.activeElement && document.activeElement.blur(); await convCarregar(); }
+  try { const r = await admPost({ acao: 'adm_conv_cfg', key: e.key, endereco: v('cvE'), entrada: v('cvH'), acesso: v('cvA'), inicio: v('cvI'), termino: v('cvF'), previsao: v('cvP'), ...(document.getElementById('cvMC' + ei) ? { montChegada: v('cvMC'), montTermino: v('cvMT') } : {}), ...(document.getElementById('cvHo' + ei) ? { hospedagem: v('cvHo') } : {}) }); avisar('✅ ' + r.msg); document.activeElement && document.activeElement.blur(); await convCarregar(); }
   catch (err) { alert(err.message || err); }
 }
 async function convTel(ei, pi) {
