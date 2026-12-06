@@ -1646,7 +1646,7 @@ function kmCardHtml() {
   const linhas = k.dias.map((d, i) => {
     const r = d.reg, cab = `<div class="g"><b>${esc(d.evento)} · ${esc(d.diaBr)}</b>`;
     if (!r) return `<div class="prow">${cab}<span class="muted" style="font-size:12px">Ainda não começou${d.local ? ' · ' + esc(d.local) : ''}</span></div></div>`;
-    if (r.sit === 'EM ANDAMENTO') return `<div class="kmand"><div><b>🚗 Dirigindo agora · ${esc(d.evento)}</b><span>Saída ${esc(r.hIn)}${r.carro ? ' · 🏢 ' + esc(r.carro) : r.veic ? ' · ' + (r.veic === 'DA EMPRESA' ? '🏢 carro da empresa' : '🚙 carro próprio') : ''} · odômetro ${kmFmt(r.odoIn)} km${r.est ? ' · ida e volta ~' + kmDec(r.est) + ' km' : ''}</span></div><button class="btn pri kmbig" onclick="kmAbrir(${i},'chegada')">${r.carro ? '🏁 Cheguei · devolver o carro' : '🏁 Cheguei · terminar a viagem'}</button></div>`;
+    if (r.sit === 'EM ANDAMENTO') return `<div class="kmand"><div><b>🚗 Dirigindo agora · ${r.indo === 'HOSPEDAGEM' ? '🏨 para a hospedagem' : d.hosp && r.indo === 'EVENTO' ? 'para ' + esc(d.evento) : esc(d.evento)}</b>${d.hosp ? `<span style="display:flex;gap:6px;margin:6px 0 2px;flex-wrap:wrap"><span style="font-size:12px;align-self:center">Indo para:</span>${[['EVENTO', '🎬 ' + esc(d.evento)], ['HOSPEDAGEM', '🏨 Hospedagem']].map(([v, l]) => `<button type="button" class="btn${r.indo === v ? ' pri' : ''}" style="padding:4px 10px;font-size:12px" onclick="kmIndo(${i},'${v}')">${l}</button>`).join('')}</span>` : ''}<span>Saída ${esc(r.hIn)}${r.carro ? ' · 🏢 ' + esc(r.carro) : r.veic ? ' · ' + (r.veic === 'DA EMPRESA' ? '🏢 carro da empresa' : '🚙 carro próprio') : ''} · odômetro ${kmFmt(r.odoIn)} km${r.est ? ' · ida e volta ~' + kmDec(r.est) + ' km' : ''}</span></div><button class="btn pri kmbig" onclick="kmAbrir(${i},'chegada')">${r.carro ? '🏁 Cheguei · devolver o carro' : '🏁 Cheguei · terminar a viagem'}</button></div>`;
     return `<div class="prow">${cab}<span class="muted" style="font-size:12px">${kmFmt(r.odoIn)} → ${kmFmt(r.odoOut)} km</span>${kmSitHtml(r.sit)}</div><div style="text-align:right;font-size:12px"><b>${r.km != null ? kmFmt(r.km) + ' km' : ''}</b><span class="muted" style="display:block">${r.valor ? kmBrl(r.valor) : ''}</span></div></div>`;
   }).join('');
   const aberto = k.dias.some(d => d.reg && d.reg.sit === 'EM ANDAMENTO');
@@ -1661,6 +1661,12 @@ function kmCardHtml() {
     ${btnDir}${linhas ? '<div style="margin-top:10px">' + linhas + '</div>' : k.motorista ? '<div class="muted" style="font-size:13px;margin-top:8px">Nenhum dia seu como motorista agora.</div>' : ''}</div>`;
 }
 const KMF = { foto: null };
+async function kmIndo(i, v) {
+  const d = window.KMD[i]; if (!d || !d.reg) return;
+  try { const r = await apiPost({ acao: 'km_destino', t: TOKEN, id: d.reg.id, destino: v }); avisar(r.msg || 'Feito.'); }
+  catch (e) { avisar('⚠ ' + (e.message || e)); }
+  loadPonto();
+}
 async function kmFotoLer(f) {
   if (!f) return '';
   if (f.lastModified && Date.now() - f.lastModified > 15 * 60000) throw new Error('Essa foto não foi tirada agora. Tire a foto do odômetro na hora.');
@@ -1701,7 +1707,7 @@ function kmAbrir(i, tipo, op) {
     ${tipo === 'saida' && !livre && !(op && op.veic) ? `<div style="margin-top:12px"><b style="font-size:14px">Com qual veículo você vai?</b>
         <div style="display:flex;gap:8px;margin-top:6px">${[['DA EMPRESA', '🏢 Veículo da empresa'], ['PRÓPRIO DO TÉCNICO', '🚙 Veículo próprio']].map(([v, l]) => `<button type="button" class="btn kmV" data-v="${v}" style="flex:1;justify-content:center;padding:12px 8px">${l}</button>`).join('')}</div></div>` : ''}
     ${tipo === 'saida' && frota.length ? `<div id="kmCarBox" style="display:none"><label>Qual carro da empresa?<select id="kmCar"><option value="">Escolha o carro…</option>${frota.map(v => `<option value="${esc(v.id)}">${esc(v.nome)}${v.odo ? ' · ' + kmFmt(v.odo) + ' km' : ''}</option>`).join('')}</select></label><div id="kmCarInfo"></div></div>` : ''}
-    ${tipo === 'saida' ? escolhaHtml('kmOr', 'Saindo de onde?') : escolhaHtml('kmDe', 'Chegando onde?')}
+    ${tipo === 'saida' ? escolhaHtml('kmOr', 'Saindo de onde?') + (hosp ? `<div style="margin-top:12px"><b style="font-size:14px">Indo para onde?</b><div style="display:flex;gap:8px;margin-top:6px">${[['EVENTO', '🎬 ' + esc(d.evento)], ['HOSPEDAGEM', '🏨 Hospedagem']].map(([v, l]) => `<button type="button" class="btn kmIn" data-v="${v}" style="flex:1;justify-content:center;padding:12px 8px">${l}</button>`).join('')}</div></div>` : '') : escolhaHtml('kmDe', 'Chegando onde?')}
     ${tipo === 'saida' ? `<label id="kmPl">${livre ? 'De onde você está saindo com o carro' : 'De onde você está saindo (endereço da sua casa)'}<input id="kmP" value="${esc(livre ? '' : casa)}" placeholder="${livre ? 'Ex.: base da empresa, galpão' : 'Rua, número, bairro, cidade'}" autocomplete="street-address"></label>`
       : `<div class="qrok" style="margin:12px 0 0">Saída ${esc(r.hIn)} · odômetro <b>${kmFmt(r.odoIn)}</b> km</div>`}
     <div class="kmodo"><b>Odômetro ${tipo === 'saida' ? 'na saída' : 'na chegada'}</b>${odoHtml('kmO')}</div>
@@ -1712,15 +1718,17 @@ function kmAbrir(i, tipo, op) {
     <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" style="flex:1;justify-content:center" onclick="closeP()">Cancelar</button><button class="btn pri" style="flex:1;justify-content:center" id="kmGo">Registrar</button></div></div>`;
   el.style.display = 'grid'; odoLiga('kmO');
   KMF.veic = tipo === 'saida' ? (livre ? 'DA EMPRESA' : ((op && op.veic) || k.veic || lsGet('km_veic') || '')) : '';
-  KMF.car = null; KMF.origem = hosp ? '' : 'CASA'; KMF.destino = hosp ? '' : 'CASA';   // com hospedagem: escolhe sempre
+  KMF.car = null; KMF.origem = hosp ? '' : 'CASA'; KMF.destino = hosp ? (r && r.indo === 'HOSPEDAGEM' ? 'HOSPEDAGEM' : '') : 'CASA'; KMF.indo = '';   // com hospedagem: escolhe sempre
   const ondePinta = () => {
     document.querySelectorAll('.kmOr').forEach(b => { const on = b.dataset.v === KMF.origem; b.classList.toggle('pri', on); });
     document.querySelectorAll('.kmDe').forEach(b => { const on = b.dataset.v === KMF.destino; b.classList.toggle('pri', on); });
+    document.querySelectorAll('.kmIn').forEach(b => { const on = b.dataset.v === KMF.indo; b.classList.toggle('pri', on); });
     const pl = document.getElementById('kmPl'), pi = document.getElementById('kmP');
     if (pl && pi && hosp) { const h = KMF.origem === 'HOSPEDAGEM'; pl.style.display = h ? 'none' : ''; if (h) pi.dataset.casa = pi.dataset.casa || pi.value; }
   };
   document.querySelectorAll('.kmOr').forEach(b => b.onclick = () => { KMF.origem = b.dataset.v; ondePinta(); });
   document.querySelectorAll('.kmDe').forEach(b => b.onclick = () => { KMF.destino = b.dataset.v; ondePinta(); });
+  document.querySelectorAll('.kmIn').forEach(b => b.onclick = () => { KMF.indo = b.dataset.v; ondePinta(); });
   ondePinta();
   const veicPinta = () => { document.querySelectorAll('.kmV').forEach(b => { const on = b.dataset.v === KMF.veic; b.classList.toggle('pri', on); b.style.outline = on ? '2px solid var(--accent)' : ''; });
     const cb = document.getElementById('kmCarBox'); if (cb) cb.style.display = KMF.veic === 'DA EMPRESA' ? '' : 'none'; };
@@ -1743,6 +1751,7 @@ function kmAbrir(i, tipo, op) {
     if (tipo === 'saida' && KMF.veic === 'DA EMPRESA' && frota.length && !KMF.car) return msg('Escolha qual carro da empresa.');
     if (tipo === 'saida' && KMF.car && KMF.car.odo && +document.getElementById('kmO').value.replace(/\D/g, '') < KMF.car.odo) return msg('O odômetro do carro já está em ' + kmFmt(KMF.car.odo) + ' km. Confira o número no painel.');
     if (hosp && tipo === 'saida' && !KMF.origem) return msg('Escolha de onde está saindo: casa ou hospedagem.');
+    if (hosp && tipo === 'saida' && !KMF.indo) return msg('Escolha para onde está indo: evento ou hospedagem.');
     if (hosp && tipo === 'chegada' && !KMF.destino) return msg('Escolha onde chegou: casa ou hospedagem.');
     if (tipo === 'saida' && KMF.origem !== 'HOSPEDAGEM' && partida.length < 5) return msg('Informe o endereço de onde você está saindo.');
     if (!odo) return msg('Digite o odômetro.');
@@ -1751,7 +1760,7 @@ function kmAbrir(i, tipo, op) {
     go.disabled = true; go.textContent = 'Pegando o local…'; msg('');
     const lc = await pegarLocal(10000); go.textContent = 'Enviando…';
     const evL = livre ? (k.outros || [])[(document.getElementById('kmEv') || {}).value] : null;
-    const body = tipo === 'saida' ? { acao: 'km_partida', t: TOKEN, evento: livre ? (evL ? evL.key : '') : d.key, dia: livre ? (evL ? evL.dia : d.dia) : d.dia, partida, origem: hosp ? KMF.origem : '', odo, foto: KMF.foto || '', loc: lc.loc || null, obs, veic: KMF.veic, vid: KMF.car ? KMF.car.id : '' }
+    const body = tipo === 'saida' ? { acao: 'km_partida', t: TOKEN, evento: livre ? (evL ? evL.key : '') : d.key, dia: livre ? (evL ? evL.dia : d.dia) : d.dia, partida, origem: hosp ? KMF.origem : '', indo: hosp ? KMF.indo : '', odo, foto: KMF.foto || '', loc: lc.loc || null, obs, veic: KMF.veic, vid: KMF.car ? KMF.car.id : '' }
       : { acao: 'km_chegada', t: TOKEN, id: r.id, destino: hosp ? KMF.destino : '', odo, foto: KMF.foto || '', loc: lc.loc || null, obs };
     try {
       const res = await apiPost(body);
