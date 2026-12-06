@@ -1420,9 +1420,12 @@ function infoEvHtml(i, compacto) {
   const L = [];
   if (i.endereco) L.push(`🗺️ <a href="${esc(i.mapa)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(i.endereco)}</a>`);
   if (i.acesso) L.push('🚪 ' + esc(i.acesso));
+  if ((i.horarios || []).length) i.horarios.forEach(h => L.push(esc(h).replace(/(\d\d:\d\d)/g, '<b>$1</b>')));
+  else {
   if (i.entrada) L.push('⏰ Chegada da equipe: <b>' + esc(i.entrada) + '</b>');
   if (i.inicio || i.termino) L.push('🎬 Evento: ' + (i.inicio && i.termino ? 'das <b>' + esc(i.inicio) + '</b> às <b>' + esc(i.termino) + '</b>' : i.inicio ? 'começa às <b>' + esc(i.inicio) + '</b>' : 'termina às <b>' + esc(i.termino) + '</b>'));
   if (i.previsao) L.push('🏁 Previsão de encerramento: ' + esc(i.previsao));
+  }
   (i.resp || []).forEach(r => L.push('👤 Responsável: <b>' + esc(r.nome) + '</b>' + (r.tel ? ` · <a href="https://wa.me/${esc(r.tel)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(r.telFmt)}</a>` : '')));
   if (!L.length) return '';
   return `<div class="evinfo" style="font-size:13px;line-height:1.55;margin-top:${compacto ? 6 : 10}px;${compacto ? '' : 'padding:10px 12px;border-radius:10px;background:var(--panel2,rgba(127,127,127,.08));'}">${L.map(x => `<div>${x}</div>`).join('')}</div>`;
@@ -3595,6 +3598,11 @@ function convHtml() {
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:10px">
       <label style="flex:3;min-width:200px;font-size:11px;color:var(--dim);text-transform:uppercase;font-weight:700;letter-spacing:.4px">Endereço<input id="cvE${ei}" value="${esc(e.endereco)}" placeholder="Rua, número, bairro, cidade" style="width:100%;box-sizing:border-box;margin-top:4px;padding:10px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:14px"></label>
       <label style="flex:3;min-width:200px;font-size:11px;color:var(--dim);text-transform:uppercase;font-weight:700;letter-spacing:.4px">Acesso (portaria, cadastro…)<input id="cvA${ei}" value="${esc(e.acesso || '')}" placeholder="Ex.: portaria 3, levar RG; cadastro feito pelo cliente" style="width:100%;box-sizing:border-box;margin-top:4px;padding:10px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:14px"></label></div>
+    ${e.temMontagem || e.montChegada || e.montTermino ? `<div style="font-size:12px;font-weight:700;margin-top:10px">🔧 Dias de montagem</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:4px">
+      <label style="flex:1;min-width:95px;font-size:11px;color:var(--dim);text-transform:uppercase;font-weight:700;letter-spacing:.4px">Chegada na montagem<input id="cvMC${ei}" value="${esc(e.montChegada || '')}" placeholder="08:00" inputmode="numeric" style="width:100%;box-sizing:border-box;margin-top:4px;padding:10px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:14px"></label>
+      <label style="flex:1;min-width:95px;font-size:11px;color:var(--dim);text-transform:uppercase;font-weight:700;letter-spacing:.4px">Término da montagem<input id="cvMT${ei}" value="${esc(e.montTermino || '')}" placeholder="22:00" inputmode="numeric" style="width:100%;box-sizing:border-box;margin-top:4px;padding:10px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:14px"></label></div>
+    <div style="font-size:12px;font-weight:700;margin-top:10px">🎬 Dias de evento</div>` : ''}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:8px">
       <label style="flex:1;min-width:95px;font-size:11px;color:var(--dim);text-transform:uppercase;font-weight:700;letter-spacing:.4px">Chegada da equipe<input id="cvH${ei}" value="${esc(e.entrada)}" placeholder="07:00" inputmode="numeric" style="width:100%;box-sizing:border-box;margin-top:4px;padding:10px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:14px"></label>
       <label style="flex:1;min-width:95px;font-size:11px;color:var(--dim);text-transform:uppercase;font-weight:700;letter-spacing:.4px">Início do evento<input id="cvI${ei}" value="${esc(e.inicio || '')}" placeholder="09:00" inputmode="numeric" style="width:100%;box-sizing:border-box;margin-top:4px;padding:10px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:14px"></label>
@@ -3852,7 +3860,7 @@ function convGrupo(ei) {
 async function convCfg(ei) {
   const e = CVS.d.eventos[ei];
   const v = id => document.getElementById(id + ei).value;
-  try { const r = await admPost({ acao: 'adm_conv_cfg', key: e.key, endereco: v('cvE'), entrada: v('cvH'), acesso: v('cvA'), inicio: v('cvI'), termino: v('cvF'), previsao: v('cvP') }); avisar('✅ ' + r.msg); document.activeElement && document.activeElement.blur(); await convCarregar(); }
+  try { const r = await admPost({ acao: 'adm_conv_cfg', key: e.key, endereco: v('cvE'), entrada: v('cvH'), acesso: v('cvA'), inicio: v('cvI'), termino: v('cvF'), previsao: v('cvP'), ...(document.getElementById('cvMC' + ei) ? { montChegada: v('cvMC'), montTermino: v('cvMT') } : {}) }); avisar('✅ ' + r.msg); document.activeElement && document.activeElement.blur(); await convCarregar(); }
   catch (err) { alert(err.message || err); }
 }
 async function convTel(ei, pi) {
