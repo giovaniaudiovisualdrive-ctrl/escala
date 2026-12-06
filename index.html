@@ -2217,6 +2217,33 @@ function grupoPreparar(file) {
     img.src = u;
   });
 }
+/* ✅ seleção de eventos: tirar/exigir localização e QR Code de vários de uma vez */
+function evLoteHtml(D) {
+  const L = D.eventos.filter(e => e.endIso >= D.hoje); if (!L.length) return '';
+  AD.evSel = AD.evSel || new Set();
+  [...AD.evSel].forEach(k => { if (!L.some(e => e.key === k)) AD.evSel.delete(k); });
+  const n = AD.evSel.size, b = (t, o, x) => `<button class="btn" ${n ? '' : 'disabled'} onclick='evLote(${JSON.stringify(o)})' ${x || ''}>${t}</button>`;
+  const comLoc = L.filter(e => e.cfgExigir).length, comQR = L.filter(e => e.cfgQR).length;
+  return `<div style="margin:10px 0;padding:10px;border:1px dashed var(--line);border-radius:10px">
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><label style="display:flex;gap:6px;align-items:center;margin:0;text-transform:none;font-weight:700"><input type="checkbox" ${n && n === L.length ? 'checked' : ''} onchange="evSelTodos(this.checked)" style="width:auto;margin:0"> Selecionar todos</label>
+      <span class="muted" style="font-size:12px">${n} de ${L.length} selecionado(s) · hoje ${comLoc} exigem localização e ${comQR} exigem QR Code</span></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${b('🌱 Tirar localização e QR Code', { local: false, qr: false }, 'style="border-color:var(--accent)"')}${b('📍 Tirar localização', { local: false })}${b('▣ Tirar QR Code', { qr: false })}
+      ${b('📍 Exigir localização', { local: true })}${b('▣ Exigir QR Code', { qr: true })}</div>
+    <div class="muted" style="font-size:11px;margin-top:6px">Tirar não apaga o endereço nem o responsável: dá para ligar de novo depois, com um clique.</div></div>`;
+}
+function evSelMarcar(i, on) { AD.evSel = AD.evSel || new Set(); const k = window.AL[i].key; on ? AD.evSel.add(k) : AD.evSel.delete(k); admDraw(); }
+function evSelTodos(on) { AD.evSel = new Set(on ? AD.d.eventos.filter(e => e.endIso >= AD.d.hoje).map(e => e.key) : []); admDraw(); }
+async function evLote(o) {
+  const keys = [...(AD.evSel || [])]; if (!keys.length) return;
+  const txt = [o.local === false ? 'tirar a localização' : o.local ? 'exigir localização' : '', o.qr === false ? 'tirar o QR Code' : o.qr ? 'exigir QR Code' : ''].filter(Boolean).join(' e ');
+  if (!confirm(txt.charAt(0).toUpperCase() + txt.slice(1) + ' de ' + keys.length + ' evento(s)?')) return;
+  try {
+    const r = await admPost(Object.assign({ acao: 'adm_ev_exigencias', keys }, o));
+    avisar('✅ ' + r.msg);
+    if (r.pulados.length) alert(r.msg + '\n\n' + r.pulados.join('\n'));
+    AD.evSel = new Set(); await admCarregar(); admDraw();
+  } catch (e) { alert(e.message || e); }
+}
 /* 🤖 registros de quem não está na grade daquele evento/dia (ex.: substituição) */
 function naoGradeHtml(D) {
   const L = window.ANG = D.naoGrade || [];
@@ -2955,7 +2982,8 @@ function admDraw() {
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><a class="btn pri" style="text-decoration:none" href="${esc(D.qrMaster)}" target="_blank" rel="noopener">▣ Abrir QR master</a>
       <button class="btn" onclick="copiar(AD.d.qrMaster)">Copiar link</button><button class="btn" onclick="admQrMasterNovo()">↻ Gerar novo (desliga o atual)</button></div></div>` : '') +
       `<div class="card"><div class="muted" style="font-size:13px">Mande o link no grupo do evento. Qualquer pessoa (freelancer ou fixo) faz check-in e check-out com o nome.</div>
-      ${D.eventos.filter(e => e.endIso >= D.hoje).map((e, i0) => { const i = D.eventos.indexOf(e); return `<div class="prow" style="flex-wrap:wrap"><div class="g" style="flex-basis:100%"><b>${esc(e.nome)}</b><span class="muted" style="font-size:12px">${esc(e.start)}${e.end !== e.start ? ' a ' + esc(e.end) : ''} · ${esc(e.local)} · ${esc(e.os)}</span>
+      ${evLoteHtml(D)}
+      ${D.eventos.filter(e => e.endIso >= D.hoje).map((e, i0) => { const i = D.eventos.indexOf(e); return `<div class="prow" style="flex-wrap:wrap"><div class="g" style="flex-basis:100%"><label style="display:flex;gap:8px;align-items:center;margin:0;text-transform:none"><input type="checkbox" class="evSel" ${AD.evSel && AD.evSel.has(e.key) ? 'checked' : ''} onchange="evSelMarcar(${i},this.checked)" style="width:auto;margin:0"><b>${esc(e.nome)}</b></label><span class="muted" style="font-size:12px">${esc(e.start)}${e.end !== e.start ? ' a ' + esc(e.end) : ''} · ${esc(e.local)} · ${esc(e.os)}</span>
           <span style="font-size:11px;${e.cfgExigir ? 'color:var(--accent)' : 'color:var(--dim)'}">${e.cfgExigir ? '📍 exige localização' : '📍 localização opcional'}${e.cfgEndereco ? ' · ' + esc(e.cfgEndereco) + ' (' + e.cfgRaio + ' m)' : ''}</span>
           <span style="font-size:11px;${e.cfgQR ? 'color:var(--accent)' : 'color:var(--dim)'}">${e.cfgQR ? '▣ QR Code' : '▣ sem QR Code'}${e.resps.length ? ' · responsável: ' + esc(e.resps.map(r => r.nome).join(', ')) : ''}${e.cfgMotorista ? ' · 🚐 motorista' : ''}</span>
           ${e.cfgQR && e.regra ? `<span style="font-size:11px;color:var(--dim)">⚙ ${esc(e.regra.txt)}</span>` : ''}
