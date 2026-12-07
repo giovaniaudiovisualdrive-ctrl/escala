@@ -4781,14 +4781,16 @@ async function initLogin() {
       ${faixaTema()}
       <div class="card" style="max-width:440px;margin:0 auto"><h3 style="margin:0 0 4px">${L.passo === 'senha' ? 'Entrar com a conta do BTLOG' : L.passo === 'email' ? 'Primeiro acesso / esqueci a senha' : 'Criar senha'}</h3>
         <div class="muted" style="font-size:13px">${L.passo === 'senha' ? 'Use o mesmo e-mail e a mesma senha do BTLOG. O que você pode ver e alterar aqui é definido pela administração.' : L.passo === 'email' ? 'Digite seu e-mail: enviamos um código para você criar a sua senha.' : 'Digite o código que chegou no seu e-mail (confira o spam) e escolha uma senha.'}</div>
-        <div class="pm" style="position:static;display:block;background:none;padding:0">
-          <label>E-mail<input id="lgE" type="email" inputmode="email" autocomplete="username" value="${esc(L.email)}" ${L.passo === 'codigo' ? 'readonly style="opacity:.7"' : ''}></label>
-          ${L.passo === 'senha' ? '<label>Senha<input id="lgS" type="password" autocomplete="current-password"></label>' : ''}
+        <form id="lgF" method="post" action="#" class="pm" style="position:static;display:block;background:none;padding:0" autocomplete="on">
+          <label>E-mail<input id="lgE" name="email" type="email" inputmode="email" autocomplete="username" value="${esc(L.email)}" ${L.passo === 'codigo' ? 'readonly style="opacity:.7"' : ''}></label>
+          ${L.passo === 'senha' ? '<label>Senha<input id="lgS" name="password" type="password" autocomplete="current-password"></label>' : ''}
           ${L.passo === 'codigo' ? '<label>Código (6 números)<input id="lgC" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label><label>Nova senha (mínimo 6)<input id="lgS" type="password" autocomplete="new-password"></label><label>Repita a senha<input id="lgS2" type="password" autocomplete="new-password"></label>' : ''}
-        </div>
+          <button type="submit" style="display:none" tabindex="-1" aria-hidden="true"></button>
+        </form>
         <div id="lgMsg">${L.msg}</div>
         <button class="btn pri big" style="width:100%;justify-content:center;margin-top:14px" id="lgGo">${L.passo === 'senha' ? 'Entrar' : L.passo === 'email' ? '📧 Enviar código' : '✓ Criar senha e entrar'}</button>
         <div style="text-align:center;margin-top:14px">${L.passo === 'senha' ? `<a href="${BTLOG.site}" target="_blank" rel="noopener" style="color:var(--muted);font-size:13px">Criar conta ou recuperar a senha no BTLOG ↗</a>` : '<a href="#" id="lgTroca" style="color:var(--muted);font-size:13px">← Voltar para entrar com senha</a>'}</div></div>
+      ${instalavel() ? '<div style="max-width:440px;margin:12px auto 0"><button class="btn" id="lgInst" style="width:100%;justify-content:center">📲 Instalar o app no celular</button></div>' : ''}
       <div class="foot">Técnicos: a sua agenda também abre pelo link que você recebe no WhatsApp.</div>`;
     const go = document.getElementById('lgGo'), val = id => (document.getElementById(id) || {}).value || '';
     if (document.getElementById('lgTroca')) document.getElementById('lgTroca').onclick = ev => { ev.preventDefault(); L.email = val('lgE'); L.msg = ''; L.passo = L.passo === 'senha' ? 'email' : 'senha'; tela(); };
@@ -4809,8 +4811,10 @@ async function initLogin() {
         else { if (val('lgS') !== val('lgS2')) throw new Error('As duas senhas não são iguais.'); entrar(await apiPost({ acao: 'auth_senha', email: L.email, codigo: val('lgC'), senha: val('lgS') })); }
       } catch (e) { erro(e); }
     };
-    app.querySelectorAll('input').forEach(i => i.addEventListener('keydown', ev => { if (ev.key === 'Enter') go.click(); }));
-    const f = document.getElementById(L.passo === 'codigo' ? 'lgC' : L.email ? 'lgS' : 'lgE'); if (f) f.focus();
+    // formulário de verdade: o gerenciador de senhas do celular entende o login (e oferece atualizar a senha salva errada)
+    document.getElementById('lgF').addEventListener('submit', ev => { ev.preventDefault(); go.click(); });
+    const f = document.getElementById(L.passo === 'codigo' ? 'lgC' : L.email ? 'lgS' : 'lgE'); if (f && !f.value) f.focus();
+    const ib = document.getElementById('lgInst'); if (ib) ib.onclick = () => instalarAgenda();
   };
   tela();
 }
@@ -5304,10 +5308,10 @@ function instalarAgenda() {
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const el = document.getElementById('pm');
   const nomeApp = OPS ? 'Coordenação' : POSTO ? 'Posto fixo' : 'a agenda';
-  el.innerHTML = `<div class="box"><h3>📲 Instalar ${OPS || POSTO ? 'o app ' + nomeApp : 'a agenda'}</h3>
+  el.innerHTML = `<div class="box"><h3>📲 Instalar ${OPS || POSTO ? 'o app ' + nomeApp : SEMPARAM ? 'o app' : 'a agenda'}</h3>
     ${ios ? '<p>No iPhone, abra este link no <b>Safari</b>, toque em <b>Compartilhar</b> (quadrado com seta ⬆) e depois em <b>Adicionar à Tela de Início</b>.</p>'
           : '<p>No Android, no <b>Chrome</b>: toque no menu <b>⋮</b> (canto superior) e depois em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.</p>'}
-    <p class="muted" style="font-size:13px">O ícone <b>bt</b> fica na tela do celular e abre direto ${OPS ? 'na página da coordenação (sem a escala)' : POSTO ? 'no seu posto fixo' : 'na sua agenda'}, já atualizada.</p>
+    <p class="muted" style="font-size:13px">O ícone <b>bt</b> fica na tela do celular e abre direto ${SEMPARAM ? 'no login (depois de entrar, já abre na sua área)' : OPS ? 'na página da coordenação (sem a escala)' : POSTO ? 'no seu posto fixo' : 'na sua agenda'}, já atualizada.</p>
     <div class="acts"><button class="btn pri" onclick="closeP()">Entendi</button></div></div>`;
   el.style.display = 'grid';
 }
