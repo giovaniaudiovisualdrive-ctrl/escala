@@ -2263,6 +2263,36 @@ async function admTodos() {
   try { await admCarregar(); admDraw(); } catch (e) { AD.todos = false; alert(e.message || e); if (b) { b.disabled = false; b.textContent = 'Carregar todos'; } }
 }
 async function admPost(body) { return apiPost(Object.assign({ a: ADM }, body)); }
+/* 🔔 Novo cadastro: pop-up na conta da Ana (quem confirma) que só sai quando ela confirmar */
+const CADAV = { itens: [], timer: null };
+async function cadAvisoBuscar() {
+  if (typeof ADM === 'undefined' || !ADM) return;
+  try { const r = await apiGet({ f: 'cadavisos', a: ADM }); CADAV.itens = r && r.para ? (r.itens || []) : []; cadAvisoPop(); } catch (e) { /* tenta de novo depois */ }
+  if (!CADAV.timer) CADAV.timer = setInterval(() => { if (!document.hidden) cadAvisoBuscar(); }, 60000);
+}
+function cadAvisoPop() {
+  const L = CADAV.itens || [], old = document.getElementById('cadAvPop');
+  if (!L.length) { if (old) old.remove(); return; }
+  const el = old || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'cadAvPop' }));
+  el.style.cssText = 'position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:14px';
+  el.innerHTML = `<div class="box" style="max-width:520px;width:100%;max-height:85vh;overflow:auto;border:2px solid var(--amber,#f5b83d)">
+    <h3 style="margin:0 0 4px">🔔 ${L.length === 1 ? 'Novo cadastro' : L.length + ' novos cadastros'}</h3>
+    <div class="muted" style="font-size:12px;margin-bottom:6px">Este aviso só sai da tela quando você confirmar.</div>
+    ${L.map(x => `<div style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:8px">
+      <div style="font-weight:800">${esc(x.nome)}${x.apelido ? ` <span class="muted" style="font-weight:400">(${esc(x.apelido)})</span>` : ''}</div>
+      <div style="font-size:13px;margin-top:4px">🎯 Área: <b>${esc([x.funcao, x.setor].filter(Boolean).join(' · ') || '—')}</b></div>
+      <div style="font-size:13px">🔗 ${x.tipo === 'evento' ? `Usou o link do evento <b>${esc(x.evento)}</b>${x.eventoDia ? ` (${esc(x.eventoDia)})` : ''}` : `Veio pelo <b>${esc(x.origem)}</b>`}${x.convidado ? ` <span class="muted">· link pego em ${esc(x.convidado)}</span>` : ''}</div>
+      <div style="font-size:13px">🕘 Cadastro feito em: <b>${esc(x.hora)}</b>${x.tel ? ` · 📱 ${esc(x.tel)}` : ''}</div>
+      <button class="btn pri" style="margin-top:8px;padding:6px 12px;font-size:13px" onclick="cadAvisoOk(['${x.id}'])">✓ Confirmar</button></div>`).join('')}
+    <div id="cadAvMsg"></div>
+    ${L.length > 1 ? `<button class="btn pri" style="width:100%;justify-content:center;margin-top:12px" onclick="cadAvisoOk(null)">✓ Confirmar todos</button>` : ''}</div>`;
+}
+async function cadAvisoOk(ids) {
+  const m = document.getElementById('cadAvMsg');
+  try { const r = await admPost({ acao: 'adm_cad_aviso_ok', ids: ids || CADAV.itens.map(x => x.id) });
+    CADAV.itens = CADAV.itens.filter(x => (ids || CADAV.itens.map(y => y.id)).indexOf(x.id) < 0); avisar(r.msg || 'Confirmado.'); cadAvisoPop(); }
+  catch (e) { if (m) m.innerHTML = `<div class="msg-err" style="margin-top:10px">⚠ ${esc(e.message || e)}</div>`; }
+}
 function admRegs() {
   const f = norm(AD.q);
   return AD.d.registros.filter(r => (!AD.ev || r.key === AD.ev) && (!f || norm([r.nome, r.evento, r.os].join(' ')).includes(f)));
@@ -3208,7 +3238,8 @@ async function admExcluir(r) {
   if (!confirm(`Excluir o registro de ${r.nome} (${r.evento}, ${r.in})? Não dá para desfazer.`)) return;
   try { await admPost({ acao: 'adm_excluir', id: r.id }); avisar('Registro excluído.'); await admCarregar(); admDraw(); } catch (e) { alert(e.message || e); }
 }
-function admDraw() {
+function admDraw() { admDraw0(); if (!CADAV.timer) cadAvisoBuscar(); else try { cadAvisoPop(); } catch (e) { /* segue */ } }
+function admDraw0() {
   const D = AD.d, app = document.getElementById('app');
   const nChat = AD.chat ? AD.chat.naoLidas : 0;
   const nCont = (D.contestacoes || []).filter(c => c.status === 'ABERTA' || c.status === 'EM ANÁLISE').length;
