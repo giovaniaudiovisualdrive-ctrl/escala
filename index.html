@@ -2732,8 +2732,19 @@ function pendCadHtml(L) {
 }
 function pendCadNovo(i) {
   const p = window.APC[i], n = document.getElementById('cdN'), w = document.getElementById('cdW');
-  n.value = p.nome; if (p.telFmt) w.value = p.telFmt;
+  n.value = p.nome; if (p.telFmt) w.value = p.telFmt; AD.cdN = n.value; AD.cdW = w.value; AD.cadNovoOk = null; const bx = document.getElementById('cadPronto'); if (bx) bx.remove();
   n.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => (p.telFmt ? n : w).focus(), 300);
+}
+/** Caixa que aparece logo abaixo do botão depois de gerar o link: botão do WhatsApp (abre já com a mensagem) e copiar. */
+function cadLinkProntoHtml(c, fechar) {
+  if (!c) return '';
+  window.CADPRONTO = c;
+  return `<div class="msg-ok" id="cadPronto" style="margin-top:12px">✅ Link de cadastro de <b>${esc(c.nome)}</b> pronto${c.telFmt ? ' · ' + esc(c.telFmt) : ''}.
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+      <a class="btn" style="text-decoration:none;background:#25D366;border-color:#25D366;color:#04150d;font-weight:700" href="${esc(c.waLink)}" target="_blank" rel="noopener">📲 Enviar pelo WhatsApp</a>
+      <button class="btn" onclick="copiar(window.CADPRONTO.link)">📋 Copiar link</button>
+      <button class="btn" onclick="${fechar}">OK, cadastrar outro</button></div>
+    <div class="muted" style="font-size:11px;margin-top:8px;word-break:break-all">${esc(c.link)}</div></div>`;
 }
 function pendCadLinhas() { return [['NOME NA ESCALA', 'FALTA', 'CELULAR', 'EVENTOS']].concat(window.APC.map(p => [p.nome, p.falta.join(', '), p.telFmt || '', p.eventos.join(', ')])); }
 function pendCadBaixar() {
@@ -3389,9 +3400,10 @@ function admDraw0() {
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><a class="btn" style="text-decoration:none" href="${esc(AD.cadManualOk.cad.waLink)}" target="_blank" rel="noopener">📲 Mandar link para ele completar o resto</a><button class="btn" onclick="AD.cadManualOk=null;admDraw()">OK</button></div></div>` : ''}`
       : `<div class="muted" style="font-size:12px">Coloque o nome e o celular do técnico novo e mande o link pelo WhatsApp. Ele preenche função, nome completo, cachê, RG, CPF, CNPJ, nascimento, telefones, contato de emergência, PIX, e-mail e NRs. Ao enviar, os dados vão para a aba <b>CADASTRO TÉCNICOS</b> da planilha e você recebe um e-mail.</div>
       <div class="pm" style="position:static;display:block;background:none;padding:0">
-        <label>Nome (como vai aparecer na escala)<input id="cdN" placeholder="Ex.: JOÃO PEDRO" autocapitalize="characters"></label>
-        <label>Celular (WhatsApp)<input id="cdW" type="tel" inputmode="tel" placeholder="(11) 99999-8888"></label></div>
-      <div id="cdMsg"></div><button class="btn pri" style="margin-top:12px" id="cdGo">➕ Gerar link de cadastro</button>`}
+        <label>Nome (como vai aparecer na escala)<input id="cdN" placeholder="Ex.: JOÃO PEDRO" autocapitalize="characters" value="${esc(AD.cdN || '')}"></label>
+        <label>Celular (WhatsApp)<input id="cdW" type="tel" inputmode="tel" placeholder="(11) 99999-8888" value="${esc(AD.cdW || '')}"></label></div>
+      <div id="cdMsg"></div><button class="btn pri" style="margin-top:12px" id="cdGo">➕ Gerar link de cadastro</button>
+      ${cadLinkProntoHtml(AD.cadNovoOk, 'AD.cadNovoOk=null;admDraw()')}`}
       </div>
     ${segPendHtml(D.segPend || [])}
     ${pendCadHtml(D.pendCad || [])}
@@ -3531,11 +3543,18 @@ function admDraw0() {
       catch (e) { cmGo.disabled = false; document.getElementById('cmMsg').innerHTML = `<div class="msg-err">⚠ ${esc(e.message || e)}</div>`; }
     };
     const cdGo = document.getElementById('cdGo');
-    if (cdGo) cdGo.onclick = async () => {
-      try { const r = await admPost({ acao: 'adm_cad_novo', nome: document.getElementById('cdN').value, tel: document.getElementById('cdW').value });
-        avisar('✅ ' + r.msg); await admCarregar(); admDraw(); window.open(r.cad.waLink, '_blank'); }
-      catch (e) { document.getElementById('cdMsg').innerHTML = `<div class="msg-err">⚠ ${esc(e.message || e)}</div>`; }
-    };
+    if (cdGo) {
+      // O que foi digitado fica guardado: a atualização automática da tela não apaga mais o nome e o celular
+      const cdN = document.getElementById('cdN'), cdW = document.getElementById('cdW');
+      cdN.oninput = () => { AD.cdN = cdN.value; }; cdW.oninput = () => { AD.cdW = cdW.value; };
+      cdGo.onclick = async () => {
+        cdGo.disabled = true; cdGo.textContent = 'Gerando link…';
+        try { const r = await admPost({ acao: 'adm_cad_novo', nome: cdN.value, tel: cdW.value });
+          AD.cadNovoOk = r.cad; AD.cdN = ''; AD.cdW = ''; avisar('✅ ' + r.msg); await admCarregar(); admDraw();
+          const b = document.getElementById('cadPronto'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+        catch (e) { cdGo.disabled = false; cdGo.textContent = '➕ Gerar link de cadastro'; document.getElementById('cdMsg').innerHTML = `<div class="msg-err">⚠ ${esc(e.message || e)}</div>`; }
+      };
+    }
     const wa = {}; (D.equipeWa || []).forEach(x => { wa[norm(x.nome)] = x.wa; });
     document.getElementById('cgN').onchange = e => { const t = wa[norm(e.target.value)], f = document.getElementById('cgW'); if (t && !f.value) f.value = t; };
     document.getElementById('cgGo').onclick = async () => {
@@ -4863,13 +4882,14 @@ function msgCheckin(e) {
     + (e.novo ? '\n\n🆕 *É a sua primeira vez trabalhando com a Base Técnica?* Faça o seu cadastro aqui (dados, documentos e PIX para o pagamento):\n' + e.novo : '');
 }
 async function cgCadNovo() {
-  const n = document.getElementById('cgcN').value, w = document.getElementById('cgcW').value, m = document.getElementById('cgcMsg');
-  const win = window.open('', '_blank');
+  const n = document.getElementById('cgcN').value, w = document.getElementById('cgcW').value, m = document.getElementById('cgcMsg'), bt = document.getElementById('cgcGo');
+  if (bt) { bt.disabled = true; bt.textContent = 'Gerando link…'; }
   try {
     const r = await apiPost({ acao: 'coord_cad_novo', k: COORDG, nome: n, tel: w });
-    if (win) win.location.href = r.cad.waLink; else window.open(r.cad.waLink, '_blank');
+    CG.cadOk = r.cad; CG.cgcN = ''; CG.cgcW = '';
     avisar('✅ ' + r.msg); CG.d.cadastros = [r.cad].concat(CG.d.cadastros || []); cgDraw();
-  } catch (e) { if (win) win.close(); m.innerHTML = `<div class="msg-err">⚠ ${esc(e.message || e)}</div>`; }
+    const b = document.getElementById('cadPronto'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  } catch (e) { if (bt) { bt.disabled = false; bt.textContent = '➕ Gerar link de cadastro'; } m.innerHTML = `<div class="msg-err">⚠ ${esc(e.message || e)}</div>`; }
 }
 /* ----- 📣 Alerta para a equipe (coordenador com a permissão) ----- */
 const ALR_PADRAO = ['⚠️ Atenção, equipe: voltar à sala!', '🎬 Atenção, pessoal: equipe aos seus postos, o evento vai começar!', '📍 Atenção: retornem às suas salas agora.', '🔧 Técnicos: venham à régie / mesa de operação.', '✅ Liberados: pausa de 15 minutos.'];
@@ -4944,9 +4964,10 @@ function cgDraw() {
     : CG.aba === 'cad' ? `<div class="card"><h3 style="margin:0 0 6px;font-size:15px">👤 Cadastrar técnico novo</h3>
       <div class="muted" style="font-size:12px">Coloque o nome e o celular e mande o link pelo WhatsApp. O técnico preenche função e valor combinado, documentos, PIX e contato de emergência. A administração recebe um aviso.</div>
       <div class="pm" style="position:static;display:block;background:none;padding:0">
-        <label>Nome (como vai aparecer na escala)<input id="cgcN" autocapitalize="characters" placeholder="Ex.: JOÃO PEDRO"></label>
-        <label>Celular (WhatsApp)<input id="cgcW" type="tel" inputmode="tel" placeholder="(11) 99999-8888"></label></div>
-      <div id="cgcMsg"></div><button class="btn pri" style="margin-top:12px" onclick="cgCadNovo()">➕ Gerar link de cadastro</button>
+        <label>Nome (como vai aparecer na escala)<input id="cgcN" autocapitalize="characters" placeholder="Ex.: JOÃO PEDRO" value="${esc(CG.cgcN || '')}" oninput="CG.cgcN=this.value"></label>
+        <label>Celular (WhatsApp)<input id="cgcW" type="tel" inputmode="tel" placeholder="(11) 99999-8888" value="${esc(CG.cgcW || '')}" oninput="CG.cgcW=this.value"></label></div>
+      <div id="cgcMsg"></div><button class="btn pri" style="margin-top:12px" id="cgcGo" onclick="cgCadNovo()">➕ Gerar link de cadastro</button>
+      ${cadLinkProntoHtml(CG.cadOk, 'CG.cadOk=null;cgDraw()')}
       ${(D.cadastros || []).length ? `<div class="muted" style="font-size:11px;margin-top:16px;text-transform:uppercase;letter-spacing:.5px;font-weight:700">Links que você mandou</div>` : ''}
       ${(D.cadastros || []).map((c, i) => `<div class="prow" style="flex-wrap:wrap"><div class="g" style="flex-basis:100%"><b>${esc(c.nome)}</b><span class="muted" style="font-size:12px">${esc(c.telFmt)}</span>
         <span style="font-size:12px;color:${c.status === 'PREENCHIDO' ? 'var(--accent)' : 'var(--amber)'}">${c.status === 'PREENCHIDO' ? '✅ preenchido ' + esc(c.preenchido) : '⏳ aguardando preenchimento'}</span></div>
