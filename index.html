@@ -53,6 +53,7 @@ h1{margin:0;font-size:20px}.sub{color:var(--muted);font-size:12px;display:flex;a
 .grEstreita .grade .fx1{padding:4px 5px!important;font-size:10px}.grEstreita .grade .fx1 .gnome{font-size:12px;line-height:1.15}
 .grEstreita .grade .fx1 .glin,.grEstreita .grade .fx1 .glista,.grEstreita .grade .fx1 .gtag,.grEstreita .grade .fx1 .btn,.grEstreita .grade .fx1 .gst+.gst{display:none}
 .grEstreita .grade .fx1 .gst{font-size:9px;padding:2px 4px}
+.grade .fx1 .gdataC{display:none}.grEstreita .grade .fx1 .gdataC{display:block;font-size:11px;font-weight:700;margin-top:2px;white-space:nowrap}
 .grEstreita .grade .fx1 .gos{font-size:11px!important;line-height:1.2}.grEstreita .grade .fx1>div[style*="font-size"]{font-size:11px!important;margin-top:3px!important}.grEstreita .grade .fx2{font-size:9.5px;padding:2px 3px;overflow-wrap:anywhere}
 .grLarg{display:inline-flex;align-items:center;gap:4px;font-size:12px;margin:0;white-space:nowrap}.grLarg input{width:90px;margin:0;padding:0;accent-color:var(--accent)}
 .grade-top{position:relative;left:50%;transform:translateX(-50%);width:calc(100vw - 20px);overflow-x:auto;overflow-y:hidden;height:16px;margin-bottom:4px}.grade-top div{height:1px}
@@ -4325,7 +4326,7 @@ function grLayoutEvento(evs) {
       ${e.os ? `<div class="gos">${esc(e.os)}</div>` : ''}
       ${e.vendedor ? `<span class="gtag vd" title="Vendedor" style="font-size:11px">${esc(e.vendedor)}</span>` : ''}
       ${e.local ? `<div class="glin">📍 ${esc(e.local)}</div>` : ''}
-      <div class="glin">📅 ${esc(e.start)}${e.end && e.end !== e.start ? ' → ' + esc(e.end) : ''}</div>
+      <div class="glin gdata">📅 ${esc(e.start)}${e.end && e.end !== e.start ? ' → ' + esc(e.end) : ''}</div><div class="gdataC">📅 ${esc(String(e.start || '').slice(0, 5))}${e.end && e.end !== e.start ? ' → ' + esc(String(e.end).slice(0, 5)) : ''}</div>
       ${ed ? `<button class="glista" onclick="grLista(${i})" title="Mudar a lista">📝 ${esc(e.lista || 'definir lista')} ▾</button>` : (e.lista ? `<span class="glista">📝 ${esc(e.lista)}</span>` : '')}
       ${e.faltando ? `<div style="color:var(--red);font-weight:900;font-size:17px;margin-top:8px">⚠ ${e.faltando} vaga(s)</div>` : '<div style="color:var(--ok);font-weight:800;font-size:15px;margin-top:8px">✓ completo</div>'}
       ${e.conf ? `<div style="font-size:11px;margin-top:4px;color:var(--ok)">✅ Equipe confirmada · ${esc(e.conf.em)}${ed ? ` · <a href="#" style="color:var(--muted)" onclick="grConfirmar(${i},true);return false">desfazer</a>` : ''}</div>` : ''}
