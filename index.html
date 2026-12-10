@@ -380,7 +380,7 @@ function render(changed) {
   document.getElementById('app').innerHTML = `
   <header>${logoHtml()}<div><h1>${esc(ag.nome)}</h1><div class="sub"><i style="${S.syncing ? 'background:var(--amber)' : ''}"></i>${S.syncing ? 'Atualizando…' : 'Agenda ao vivo · atualizada às ' + new Date(ag.updatedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</div></div></header>
   ${faixaTema()}
-  ${instalavel() ? `<button class="btn" style="width:100%;justify-content:center;margin-bottom:14px" onclick="instalarAgenda()">📲 Instalar na tela inicial do celular</button>` : ''}
+  <div id="passosCard">${passosHtml()}</div>
   <div id="ponto">${pontoCardHtml()}</div>
   <div id="kmCard">${kmCardHtml()}</div>
   <div id="cacheCard">${cacheCardHtml()}</div>
@@ -398,7 +398,9 @@ function render(changed) {
     <div class="list">${list.map(rowHtml).join('') || '<div class="empty">Nada aqui.</div>'}</div>
   </div>
   ${ag.runs.length ? `<button class="btn pri" style="width:100%;justify-content:center" onclick="baixarIcs()">📅 Adicionar ao meu calendário</button>` : ''}
+  <div id="avalCard">${avalHtml()}</div>
   <div class="foot">Esta página se atualiza sozinha. Mudanças na escala aparecem aqui automaticamente.</div>`;
+  passosAvisoTalvez();
 }
 function mv(n) { const [y, m] = S.month.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); S.month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; S.sel = null; render(); }
 /* ==================== PONTO (check-in / check-out) ==================== */
@@ -551,7 +553,64 @@ function alertaCardHtml() {
     ${EV ? `<div class="pm" style="position:static;display:block;background:none;padding:0"><label>Seu nome<input id="alrNome" value="${esc(lsGet('ponto_nome') || '')}" placeholder="Nome completo"></label></div>` : ''}
     <button class="btn pri" style="width:100%;justify-content:center;margin-top:10px" onclick="alertaAtivar()">🔔 Ativar alertas neste celular</button><div id="alrMsg"></div></div>`;
 }
-function alertaDesenhar() { const el = document.getElementById('alertaCard'); if (el) el.innerHTML = alertaCardHtml(); }
+function alertaDesenhar() { const el = document.getElementById('alertaCard'); if (el) el.innerHTML = alertaCardHtml(); const p = document.getElementById('passosCard'); if (p) p.innerHTML = passosHtml(); }
+/* 🚀 primeiros passos: salvar na tela inicial + ativar os alertas (some quando os dois estiverem feitos) */
+function passosFalta() { return { inst: instalavel(), alr: !ALS.ok && (ALS.suportado || IOS) }; }
+function passosHtml() {
+  if (!TOKEN || TESTE) return '';
+  const F = passosFalta(); if (!F.inst && !F.alr) return '';
+  const passo = (feito, n, tit, txt, bot) => `<div style="display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)">
+    <div style="flex:0 0 30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:900;background:${feito ? 'var(--ok)' : 'var(--tema,#c8161d)'};color:#fff">${feito ? '✓' : n}</div>
+    <div style="flex:1"><b>${tit}</b><div class="muted" style="font-size:13px;margin-top:2px">${txt}</div>${feito ? '<div style="font-size:12px;color:var(--ok);margin-top:4px">✅ Feito</div>' : bot}</div></div>`;
+  const iosSemApp = IOS && F.inst;
+  return `<div class="card" style="border:2px solid var(--tema,#c8161d)"><h3 style="margin:0 0 4px;font-size:16px">🚀 Comece por aqui</h3>
+    <div class="muted" style="font-size:13px;margin-bottom:4px">Dois passos rápidos para usar o app no dia a dia.</div>
+    ${passo(!F.inst, 1, '📲 Salve o app na tela inicial', 'Para fazer o <b>check-in e o check-out direto no celular</b> e acompanhar os eventos em que você foi escalado.',
+      '<button class="btn pri" style="width:100%;justify-content:center;margin-top:8px" onclick="closeP();instalarAgenda()">📲 Instalar na tela inicial</button>')}
+    ${passo(!F.alr, 2, '🔔 Ative os alertas', '<b>Importante:</b> é por aqui que chegam os <b>lembretes de check-in e check-out</b> e os chamados da coordenação durante o evento.',
+      iosSemApp ? '<div style="font-size:12px;margin-top:6px;color:var(--amber)">No iPhone, instale primeiro (passo 1), abra pelo ícone novo e ative aqui.</div>'
+        : '<button class="btn pri" style="width:100%;justify-content:center;margin-top:8px" onclick="closeP();alertaAtivar();passosRolar()">🔔 Ativar alertas</button>')}</div>`;
+}
+function passosRolar() { const c = document.getElementById('alertaCard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+/* uma vez por dia, quem ainda não fez os dois passos vê o aviso em tela cheia */
+function passosAvisoTalvez() {
+  if (!TOKEN || TESTE || window._passosVisto) return; window._passosVisto = 1;
+  const F = passosFalta(); if (!F.inst && !F.alr) return;
+  const hoje = new Date().toISOString().slice(0, 10); if (lsGet('passos_aviso') === hoje) return;
+  setTimeout(() => {
+    const el = document.getElementById('pm'); if (!el || el.style.display === 'grid') return;
+    lsSet('passos_aviso', hoje);
+    el.innerHTML = `<div class="box">${passosHtml().replace('<div class="card" style="border:2px solid var(--tema,#c8161d)">', '<div>')}<div class="acts"><button class="btn" onclick="closeP()">Agora não</button></div></div>`;
+    el.style.display = 'grid';
+  }, 1500);
+}
+/* ⭐ avaliação do app: nota de 1 a 5 + sugestão/elogio (aparece a partir do 2º dia de uso; depois de avaliar, some por 30 dias) */
+const AVL = { nota: 0, aberto: false };
+(() => { try { const h = new Date().toISOString().slice(0, 10), d = JSON.parse(lsGet('uso_dias') || '[]'); if (!d.includes(h)) { d.push(h); lsSet('uso_dias', JSON.stringify(d.slice(-60))); } } catch (e) {} })();
+function avalHtml() {
+  if ((!TOKEN && !EV) || TESTE) return '';
+  const em = +(lsGet('aval_em') || 0), dias = JSON.parse(lsGet('uso_dias') || '[]').length, recente = Date.now() - em < 30 * 864e5;
+  if (!AVL.aberto && (recente || dias < 2)) return `<div style="text-align:center;margin:6px 0"><button class="btn" style="font-size:13px" onclick="AVL.aberto=true;avalDesenhar()">⭐ Avaliar o app · sugestões e elogios</button></div>`;
+  const rot = ['', 'Ruim', 'Regular', 'Bom', 'Muito bom', 'Ótimo'];
+  return `<div class="card"><h3 style="margin:0 0 4px;font-size:15px">⭐ O que está achando do app?</h3>
+    <div class="muted" style="font-size:13px">Sua opinião ajuda a melhorar o app para toda a equipe. Leva 10 segundos.</div>
+    <div style="display:flex;gap:6px;justify-content:center;margin:12px 0 4px">${[1, 2, 3, 4, 5].map(n => `<button class="btn" style="font-size:26px;padding:4px 8px;${AVL.nota >= n ? 'background:#f5c542;border-color:#f5c542' : ''}" onclick="AVL.nota=${n};avalDesenhar()" aria-label="Nota ${n}">⭐</button>`).join('')}</div>
+    <div style="text-align:center;font-weight:800;min-height:20px">${rot[AVL.nota] || 'Toque nas estrelas'}</div>
+    <textarea id="avlTxt" rows="2" placeholder="Sugestão, elogio ou algo que não funcionou (opcional)" style="width:100%;margin-top:8px">${esc(AVL.txt || '')}</textarea>
+    <button class="btn pri" style="width:100%;justify-content:center;margin-top:8px" onclick="avalEnviar()">Enviar avaliação</button><div id="avlMsg"></div></div>`;
+}
+function avalDesenhar() { const t = document.getElementById('avlTxt'); if (t) AVL.txt = t.value; const el = document.getElementById('avalCard'); if (el) el.innerHTML = avalHtml(); }
+async function avalEnviar() {
+  const msg = document.getElementById('avlMsg'), txt = (document.getElementById('avlTxt') || {}).value || '';
+  if (!AVL.nota) { msg.innerHTML = '<div class="msg-err">Escolha de 1 a 5 estrelas.</div>'; return; }
+  msg.innerHTML = '<div class="muted">Enviando…</div>';
+  try {
+    const r = await apiPost(Object.assign({ acao: 'app_avaliar', nota: AVL.nota, texto: txt, ua: navigator.userAgent.slice(0, 120) }, TOKEN ? { t: TOKEN } : { e: EV, nome: lsGet('ponto_nome') || '' }));
+    if (r && r.erro) throw new Error(r.erro);
+    lsSet('aval_em', String(Date.now())); AVL.aberto = false; AVL.nota = 0; AVL.txt = '';
+    avisar((r && r.msg) || 'Obrigado!'); avalDesenhar();
+  } catch (e) { msg.innerHTML = '<div class="msg-err">' + esc(e.message || e) + '</div>'; }
+}
 /** Quem está com o app aberto e sem os alertas ativados: confere os alertas recentes a cada minuto. */
 async function alertaConferir() {
   if (document.hidden || ALS.ok || (!TOKEN && !EV)) return;
@@ -1720,7 +1779,18 @@ function kpiHtml() {
     <div style="display:flex;gap:8px;align-items:center;margin:10px 0 6px;flex-wrap:wrap"><b style="font-size:14px">${st ? 'Ranking ' + SN[st] : 'Ranking geral'}</b><span class="muted" style="font-size:12px">${lista.length} técnico(s) · média ${Math.round(media * 10) / 10} escala(s)</span>
       <input id="kpQ" placeholder="🔎 Buscar técnico" value="${esc(KP.q)}" style="margin:0 0 0 auto;max-width:220px" oninput="KP.q=this.value;clearTimeout(KP.t);KP.t=setTimeout(()=>{admDraw();const i=document.getElementById('kpQ');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},300)"></div>
     <div style="overflow:auto"><table class="kpT" style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th>#</th><th style="text-align:left">Técnico</th><th style="text-align:left">Índice</th><th>Escalas</th><th>Dias</th><th>Eventos</th><th style="text-align:left">Por mês</th></tr></thead>
-    <tbody>${linhas || '<tr><td colspan="7" class="muted">Ninguém escalado neste período.</td></tr>'}</tbody></table></div></div>`;
+    <tbody>${linhas || '<tr><td colspan="7" class="muted">Ninguém escalado neste período.</td></tr>'}</tbody></table></div></div>${kpAvalHtml(D.avaliacoes)}`;
+}
+function kpAvalHtml(V) {
+  if (!V) return '';
+  const max = Math.max(1, ...V.dist), rot = ['Ruim', 'Regular', 'Bom', 'Muito bom', 'Ótimo'];
+  return `<div class="card"><h3 style="margin:0 0 4px;font-size:15px">⭐ Avaliação do app pela equipe</h3>
+    ${V.total ? `<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:8px 0"><div style="font-size:36px;font-weight:900">${V.media.toFixed(1)}<span style="font-size:16px" class="muted"> / 5</span></div>
+      <div class="muted" style="font-size:13px">${V.total} pessoa(s) avaliaram${V.respostas > V.total ? ' · ' + V.respostas + ' respostas (vale a última de cada um)' : ''}</div></div>
+      ${[5, 4, 3, 2, 1].map(n => `<div style="display:flex;gap:8px;align-items:center;font-size:12px;margin:2px 0"><span style="width:110px">${'⭐'.repeat(n)} ${rot[n - 1]}</span><div style="flex:1;background:var(--panel2);border-radius:5px;height:10px"><div style="width:${Math.round(V.dist[n - 1] / max * 100)}%;height:100%;background:#f5c542;border-radius:5px"></div></div><b style="width:24px;text-align:right">${V.dist[n - 1]}</b></div>`).join('')}
+      <h4 style="margin:12px 0 4px;font-size:14px">💬 Sugestões e comentários</h4>
+      ${V.ultimos.length ? V.ultimos.map(c => `<div class="prow" style="flex-direction:column;align-items:stretch"><div style="font-size:12px" class="muted">${'⭐'.repeat(c.nota)} · ${esc(c.nome)} · ${esc(c.quando)}</div><div>${esc(c.texto)}</div></div>`).join('') : '<div class="muted" style="font-size:13px">Nenhum comentário ainda.</div>'}`
+      : '<div class="muted" style="font-size:13px">Ninguém avaliou ainda. O pedido aparece na agenda de cada técnico a partir do 2º dia de uso.</div>'}</div>`;
 }
 /* ----- 🕘 Histórico (ADM): quem alterou o quê, quando e por onde ----- */
 const HI = { q: '', desde: '', origem: '', d: null, carregando: false, erro: '' };
