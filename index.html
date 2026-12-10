@@ -4692,13 +4692,24 @@ function grLista(i) {
 }
 /* ADM: escalar / tirar pela grade */
 /** Alterações da grade: ADM direto; coordenação manda com o login (pede para entrar se precisar). */
-async function grPost(body) {
+/* planilha ocupada com uma arrumação automática: tenta de novo sozinho (até 3 vezes) antes de mostrar erro */
+const GR_OCUP = /tempo limite do bloqueio|planilha está ocupada|lock timeout/i;
+async function grPost(body, tent) {
+  tent = tent || 0;
+  let r, err = null;
+  try { r = await grPost1(body); } catch (e) { err = e; }
+  const msg = err ? (err.message || String(err)) : (r && r.erro) || '';
+  if (msg && GR_OCUP.test(msg) && tent < 3) { avisar('⏳ Planilha ocupada, salvando de novo…'); await new Promise(ok => setTimeout(ok, 4000)); return grPost(body, tent + 1); }
+  if (err) throw err;
+  return r;
+}
+async function grPost1(body) {
   if (GR.modo !== 'cg') return admPost(body);
   const b = Object.assign({}, body, { acao: body.acao.replace('adm_grade_', 'coord_grade_'), k: COORDG, s: lsGet('bt_sessao') || '' });
   try { return await apiPost(b); }
   catch (e) {
     if (!/^LOGIN/.test(e.message || '')) throw e;
-    if (await grLogin()) return grPost(body);
+    if (await grLogin()) return grPost1(body);
     throw new Error('Para alterar a escala, entre com a sua conta do BTLOG.');
   }
 }
