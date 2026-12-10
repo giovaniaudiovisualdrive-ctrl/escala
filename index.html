@@ -87,6 +87,7 @@ h1{margin:0;font-size:20px}.sub{color:var(--muted);font-size:12px;display:flex;a
 /* 🎨 estilo planilha: cor do local (igual à aba de escala) — fundo claro com linha preta ou fundo escuro com linha branca */
 .grPlan .grade th,.grPlan .grade td{border-right:1px solid var(--text)!important;border-bottom:1px solid var(--text)!important}
 .grPlan .grade td.fx1.gloc .glista{color:#111!important;background:#fff!important}
+.grPlan .grade td.fx1.gloc .gconf{color:#111!important;background:#fff!important;border-color:#fff!important}
 .grPlan .grade td.vaga,.grPlan .grade td.ina,.grPlan .grade td.marca,.grPlan .grade td.falta{background:transparent}
 .grPlan .grade td.conf{background:#ff0000!important;color:#fff!important}
 .grPlan .grade td.fx2.sxp{background:#B7E1CD!important;color:#352D51!important;box-shadow:none}
@@ -4364,7 +4365,7 @@ function grLayoutEvento(evs) {
       ${ed ? `<button class="glista" onclick="grLista(${i})" title="Mudar a lista">📝 ${esc(e.lista || 'definir lista')} ▾</button>` : (e.lista ? `<span class="glista">📝 ${esc(e.lista)}</span>` : '')}
       ${e.faltando ? `<div style="color:var(--red);font-weight:900;font-size:17px;margin-top:8px">⚠ ${e.faltando} vaga(s)</div>` : '<div style="color:var(--ok);font-weight:800;font-size:15px;margin-top:8px">✓ completo</div>'}
       ${e.conf ? `<div style="font-size:11px;margin-top:4px;color:var(--ok)">✅ Equipe confirmada · ${esc(e.conf.em)}${ed ? ` · <a href="#" style="color:var(--muted)" onclick="grConfirmar(${i},true);return false">desfazer</a>` : ''}</div>` : ''}
-      ${ed && e.faltando ? `<button class="btn" style="width:100%;justify-content:center;margin-top:8px;font-weight:800;border-color:var(--ok);color:var(--ok)" onclick="grConfirmar(${i})">✅ Confirmar equipe</button>` : ''}`;
+      ${ed && e.faltando ? `<button class="btn gconf" style="width:100%;justify-content:center;margin-top:8px;font-weight:800;border-color:var(--ok);color:var(--ok)" onclick="grConfirmar(${i})">✅ Confirmar equipe</button>` : ''}`;
     const pl = grPlan(), lc = pl ? grLocalCor(e) : null;
     h += `<tr class="evtop oprow"><td class="fx1${pl ? ' gloc' : ''}" rowspan="${roles.length + 1}" style="vertical-align:top;padding:8px${pl ? ';background:' + lc.forte : ''}">${info}</td><td class="fx2${pl ? ' sxp' : ''}">OPERAÇÃO${ed ? ' ✎' : ''}</td>${Array.from({ length: D.nDias }, (_, d) => { const f = e.phases[d]; const c = grFaseCor(f); return `<td class="${D.hoje === d + 1 ? 'hoje' : ''}${ed ? ' ed' : ''}" ${pl && e.ativos.includes(d + 1) ? `style="background:${lc.forte}!important"` : ''} ${ed ? `onclick="grFase(${i},${d + 1})" title="Mudar a operação do dia ${d + 1}"` : ''}>${c ? `<span class="fase" style="background:${c}" title="${esc(f)}">${esc(f)}</span>` : (ed ? '<span class="muted" style="font-size:10px">＋</span>' : '')}</td>`; }).join('')}</tr>`;
     let sxAnt = '', sxN = 0;
@@ -4492,7 +4493,8 @@ function grCheia(on) {
   } catch (e) { /* sem tela cheia do navegador: fica a tela cheia da página */ }
   gradeDraw();
 }
-document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && GR.cheia) { GR.cheia = false; gradeDraw(); } });
+// o navegador sai da tela cheia sozinho quando abre uma pergunta (confirmar, mudar…): a grade continua em tela cheia na página; só o ✕ Sair fecha
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && GR.cheia) setTimeout(grVisAplicar, 60); });
 document.addEventListener('keydown', ev => {
   if (!document.getElementById('gradeBox') || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) return;
   if (ev.key === 'Escape' && GR.cheia) grCheia(false);
@@ -4513,7 +4515,7 @@ function grTools() {
 }
 function gradeDraw() {
   const box = document.getElementById('gradeBox'); if (!box || !GR.d) return;
-  const D = GR.d, mesmo = GR._lay === GR.layout + '|' + D.aba, w = mesmo ? box.querySelector('.grade-wrap') : null, sl = w ? w.scrollLeft : null, st = w ? w.scrollTop : null; GR._lay = GR.layout + '|' + D.aba;
+  const D = GR.d, mesmo = GR._lay === GR.layout + '|' + D.aba, w = mesmo ? box.querySelector('.grade-wrap') : null, sl = w ? w.scrollLeft : null, st = w ? w.scrollTop : null; GR._lay = GR.layout + '|' + D.aba; const bxT = box.scrollTop, wY = window.scrollY;
   const evs = grEventos(), foco = GR.foco != null && GR.layout === 'evento' ? D.eventos.find(e => e.row === GR.foco) : null;
   const totVagas = evs.reduce((s, e) => s + e.faltando, 0);
   const L = [['evento', '📋 Grade por evento'], ['tecnico', '👤 Por técnico'], ['timeline', '📈 Linha do tempo']];
@@ -4549,7 +4551,7 @@ function gradeDraw() {
   grVisAplicar();
   if (nw) {
     nw.onwheel = ev => { if (ev.ctrlKey) { ev.preventDefault(); grZoom(ev.deltaY < 0 ? 0.05 : -0.05); } };
-    if (sl != null) { nw.scrollLeft = sl; nw.scrollTop = st; }
+    if (sl != null) { nw.scrollLeft = sl; nw.scrollTop = st; if (GR.cheia) box.scrollTop = bxT; else if (Math.abs(window.scrollY - wY) > 2) window.scrollTo(0, wY); }
     else if (D.foco || D.hoje) grIrDia(D.foco || D.hoje);
     // barra de rolagem também em cima, ligada à de baixo
     const top = box.querySelector('.grade-top'), tb = nw.querySelector('table');
