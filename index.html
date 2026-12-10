@@ -496,10 +496,11 @@ function mostrarAlerta(a) {
   const el = document.getElementById('alertaTela'); if (el) el.remove();
   const d = document.createElement('div'); d.id = 'alertaTela';
   const hm = a.quando ? new Date(a.quando).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
-  d.innerHTML = `<div class="ab"><div class="ai">📣</div><h2>${a.teste ? 'Teste de alerta' : 'Alerta da coordenação'}</h2><div class="at">${esc(a.texto)}</div>
+  d.innerHTML = `<div class="ab"><div class="ai">${a.lembrete ? '⏰' : '📣'}</div><h2>${a.teste ? 'Teste de alerta' : a.lembrete ? 'Lembrete' : 'Alerta da coordenação'}</h2><div class="at">${esc(a.texto)}</div>
     <div class="muted" style="font-size:13px">${esc([a.evento, a.por ? 'por ' + a.por : '', hm].filter(Boolean).join(' · '))}</div>
     <button class="btn pri" onclick="document.getElementById('alertaTela').remove()">OK, entendi</button></div>`;
   document.body.appendChild(d);
+  if (a.lembrete) return;   // lembrete de check-in/out: só aparece, sem som
   try { navigator.vibrate && navigator.vibrate([500, 200, 500, 200, 900]); } catch (e) {}
   bipe();
 }

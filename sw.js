@@ -3,7 +3,7 @@
 // Sem internet (ou sinal tão fraco que não responde em 6 s), abre a última cópia guardada no celular.
 // As chamadas ao servidor da planilha (script.google.com) não passam por aqui: o próprio app guarda os
 // registros feitos sem sinal e envia quando a internet volta.
-const V = 'bt-v4';
+const V = 'bt-v5';
 const API = 'https://script.google.com/macros/s/AKfycbzC4SQUnbGNWFK7xlj0xUKbmoMuGYWDN-8AExukFuHmepDC1JiEgVLS3FiH1KIrv9to/exec';
 const LIBS = [
   'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js',                              // leitor de QR Code
@@ -65,11 +65,12 @@ self.addEventListener('push', e => {
     } catch (x) { /* sem a mensagem: mostra o aviso genérico */ }
     const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     cs.forEach(c => c.postMessage({ tipo: 'alerta', alerta: a }));
-    const titulo = a ? (a.teste ? '📣 Teste de alerta' : '📣 ' + (a.evento || 'Alerta da coordenação')) : '📣 Alerta da coordenação';
-    const corpo = a ? a.texto + (a.por && !a.teste ? ' (' + a.por + ')' : '') : 'A coordenação chamou a equipe. Abra o app.';
+    const lemb = !!(a && a.lembrete);   // ⏰ lembrete de check-in/check-out: aparece na tela, sem som e sem vibrar
+    const titulo = a ? (a.teste ? '📣 Teste de alerta' : lemb ? '⏰ ' + (a.evento || 'Lembrete') : '📣 ' + (a.evento || 'Alerta da coordenação')) : '📣 Alerta da coordenação';
+    const corpo = a ? a.texto + (a.por && !a.teste && !lemb ? ' (' + a.por + ')' : '') : 'A coordenação chamou a equipe. Abra o app.';
     await self.registration.showNotification(titulo, {
-      body: corpo, tag: 'alerta', renotify: true, requireInteraction: true, silent: false,
-      vibrate: [500, 200, 500, 200, 900], icon: 'icon-192.png', badge: 'icon-192.png',
+      body: corpo, tag: lemb ? 'lembrete' : 'alerta', renotify: !lemb, requireInteraction: !lemb, silent: lemb,
+      vibrate: lemb ? [] : [500, 200, 500, 200, 900], icon: 'icon-192.png', badge: 'icon-192.png',
       data: { url: (a && a.url && String(a.url).indexOf('https://') === 0 ? a.url : self.registration.scope), alerta: a }
     });
   })());
