@@ -84,6 +84,23 @@ h1{margin:0;font-size:20px}.sub{color:var(--muted);font-size:12px;display:flex;a
 .grade td.marca{color:var(--muted);font-style:italic}
 .grade td.falta{color:var(--red);font-weight:800}
 .grade td.conf{background:rgba(255,91,95,.28);font-weight:700}
+/* 🎨 estilo planilha: cor do local (igual à aba de escala) — fundo claro com linha preta ou fundo escuro com linha branca */
+.grPlan .grade th,.grPlan .grade td{border-right:1px solid var(--text)!important;border-bottom:1px solid var(--text)!important}
+.grPlan .grade td.fx1.gloc .glista{color:#111!important;background:#fff!important}
+.grPlan .grade td.vaga,.grPlan .grade td.ina,.grPlan .grade td.marca,.grPlan .grade td.falta{background:transparent}
+.grPlan .grade td.conf{background:#ff0000!important;color:#fff!important}
+.grPlan .grade td.fx2.sxp{background:#B7E1CD!important;color:#352D51!important;box-shadow:none}
+.grPlan .grade tr.sxr td:not(.fx1):not(.fx2):not(.conf){background:transparent!important}
+.grPlan .grade tr.sxini td:not(.fx1){border-top:0}.grPlan .grade .fx2.sx{border-left:0}
+.grPlan .grade tr.evtop td,.grPlan .grade tr.evtop th{border-top:2px solid var(--text)}
+.grPlan .grade tr.oprow td.fx2{background:#00B050!important;color:#262140!important;font-weight:900}
+.grPlan .grade tr.oprow td:not(.fx1):not(.fx2){background:#99B998!important}
+.grPlan .grade td.gnm{color:#111!important;font-weight:700}
+.grPlan .grade td.fx1.gloc{--text:#fff;--muted:#f1f1f1;--dim:#e5e5e5;--ok:#fff;--red:#fff;color:#fff}
+.grPlan .grade td.fx1.gloc .gnome,.grPlan .grade td.fx1.gloc .gos{color:#fff}
+.grLocLeg{display:flex;flex-wrap:wrap;gap:0;margin:0 0 6px;border:1px solid var(--text);width:max-content;max-width:100%}
+.grLocLeg span{color:#fff;font-weight:900;font-size:13px;padding:8px 14px;text-align:center;min-width:90px}
+@media (max-width:820px){.grLocLeg span{font-size:10px;padding:5px 8px;min-width:0}}
 .grade td.ed{cursor:pointer}.grade td.ed:hover{outline:2px solid var(--accent);outline-offset:-2px}
 .grade tr.evtop td,.grade tr.evtop th{border-top:4px solid var(--line)}
 .grade .fase{display:block;border-radius:5px;padding:2px 4px;font-size:9.5px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -4245,6 +4262,23 @@ function grSetor(role) {
   const i = /COORDENA/.test(k) ? 0 : /TECNICO AV|AUDIO E VIDEO/.test(k) ? 2 : /VIDEO|PPT|RESOLUME|PROCESSAMENTO|VMIX|LED|ZOOM|TEAMS|MEET|MEDIA DESK|COMPUTADOR|CAMERA|TELAO|PROJE/.test(k) ? 1 : /SOM|AUDIO|MICROFON|ROADIE/.test(k) ? 2 : /LUZ|ILUMINA/.test(k) ? 3 : 4;
   const x = GR_SETORES[i]; return [x[0], x[1], grCor('setor', GR_SETORES, x[0])];
 }
+/* cor de cada local (aba CORES DOS LOCAIS da planilha; se o servidor não mandar, usa a tabela padrão) */
+const GR_LOCAIS = [['ECOOAH', '#00B050', '#D9EAD3'], ['CASA TRIVVA', '#FBBC04', '#FFF2CC'], ['HFHA', '#E3262B', '#F4CCCC'], ['BTT', '#0070C0', '#C9DAF8'],
+  ['CASA FASANO', '#D53BA5', '#EAD1DC'], ['INFINITY', '#46BDC6', '#D0E0E3'], ['OUTROS', '#666666', '#CCCCCC']];
+function grLocais() {
+  const l = GR.d && Array.isArray(GR.d.coresLocais) && GR.d.coresLocais.length ? GR.d.coresLocais : GR_LOCAIS;
+  return l.map(x => Array.isArray(x) ? { nome: norm(x[0]), forte: x[1], claro: x[2] } : { nome: norm(x.nome), forte: x.forte, claro: x.claro });
+}
+function grLocalCor(e) {
+  const l = grLocais(), outros = l.find(x => x.nome === 'OUTROS') || { forte: '#666666', claro: '#CCCCCC' };
+  const ls = l.filter(x => x.nome !== 'OUTROS').sort((a, b) => b.nome.length - a.nome.length), loc = norm(e.local), nm = norm(e.nome);
+  return ls.find(x => loc && loc.includes(x.nome)) || ls.find(x => !loc && nm && nm.includes(x.nome)) || outros;
+}
+function grPlan() { return GRV.plan !== false; }
+function grLocLeg() {
+  if (!grPlan() || GR.layout !== 'evento') return '';
+  return `<div class="grLocLeg" title="Cor de cada local (aba CORES DOS LOCAIS)">${grLocais().map(x => `<span style="background:${x.forte}">${esc(x.nome)}</span>`).join('')}</div>`;
+}
 async function gradeIniciar(modo) {
   GR.modo = modo;
   const box = document.getElementById('gradeBox'); if (!box) return;
@@ -4331,11 +4365,12 @@ function grLayoutEvento(evs) {
       ${e.faltando ? `<div style="color:var(--red);font-weight:900;font-size:17px;margin-top:8px">⚠ ${e.faltando} vaga(s)</div>` : '<div style="color:var(--ok);font-weight:800;font-size:15px;margin-top:8px">✓ completo</div>'}
       ${e.conf ? `<div style="font-size:11px;margin-top:4px;color:var(--ok)">✅ Equipe confirmada · ${esc(e.conf.em)}${ed ? ` · <a href="#" style="color:var(--muted)" onclick="grConfirmar(${i},true);return false">desfazer</a>` : ''}</div>` : ''}
       ${ed && e.faltando ? `<button class="btn" style="width:100%;justify-content:center;margin-top:8px;font-weight:800;border-color:var(--ok);color:var(--ok)" onclick="grConfirmar(${i})">✅ Confirmar equipe</button>` : ''}`;
-    h += `<tr class="evtop oprow"><td class="fx1" rowspan="${roles.length + 1}" style="vertical-align:top;padding:8px">${info}</td><td class="fx2">OPERAÇÃO${ed ? ' ✎' : ''}</td>${Array.from({ length: D.nDias }, (_, d) => { const f = e.phases[d]; const c = grFaseCor(f); return `<td class="${D.hoje === d + 1 ? 'hoje' : ''}${ed ? ' ed' : ''}" ${ed ? `onclick="grFase(${i},${d + 1})" title="Mudar a operação do dia ${d + 1}"` : ''}>${c ? `<span class="fase" style="background:${c}" title="${esc(f)}">${esc(f)}</span>` : (ed ? '<span class="muted" style="font-size:10px">＋</span>' : '')}</td>`; }).join('')}</tr>`;
+    const pl = grPlan(), lc = pl ? grLocalCor(e) : null;
+    h += `<tr class="evtop oprow"><td class="fx1${pl ? ' gloc' : ''}" rowspan="${roles.length + 1}" style="vertical-align:top;padding:8px${pl ? ';background:' + lc.forte : ''}">${info}</td><td class="fx2${pl ? ' sxp' : ''}">OPERAÇÃO${ed ? ' ✎' : ''}</td>${Array.from({ length: D.nDias }, (_, d) => { const f = e.phases[d]; const c = grFaseCor(f); return `<td class="${D.hoje === d + 1 ? 'hoje' : ''}${ed ? ' ed' : ''}" ${pl && e.ativos.includes(d + 1) ? `style="background:${lc.forte}!important"` : ''} ${ed ? `onclick="grFase(${i},${d + 1})" title="Mudar a operação do dia ${d + 1}"` : ''}>${c ? `<span class="fase" style="background:${c}" title="${esc(f)}">${esc(f)}</span>` : (ed ? '<span class="muted" style="font-size:10px">＋</span>' : '')}</td>`; }).join('')}</tr>`;
     let sxAnt = '', sxN = 0;
     roles.forEach(({ r, j }) => {
       const sx = grSetor(r.role), ini = sx[0] !== sxAnt; if (ini) { sxN++; sxAnt = sx[0]; }
-      h += `<tr class="sxr${sxN % 2 ? '' : ' sxc'}${ini ? ' sxini' : ''}" style="--sx:${sx[2]}"><td class="fx2 sx" title="${esc(sx[1])}">${esc(r.role)}</td>${r.cells.map((c, d) => {
+      h += `<tr class="sxr${sxN % 2 ? '' : ' sxc'}${ini ? ' sxini' : ''}" style="--sx:${sx[2]}"><td class="fx2 sx${pl ? ' sxp' : ''}" title="${esc(sx[1])}">${esc(r.role)}</td>${r.cells.map((c, d) => {
         const k = norm(c), ativo = e.ativos.includes(d + 1), dia = d + 1;
         let cls = '', txt = '';
         if (!c) { if (ativo && grDisp(e, r.role, dia)) { cls = 'ina'; txt = '—'; } else if (ativo) { cls = 'vaga'; txt = ed ? '＋' : 'vaga'; } }
@@ -4346,7 +4381,9 @@ function grLayoutEvento(evs) {
         if (D.hoje === dia) cls += ' hoje';
         if (ed) cls += ' ed';
         if (GR.ops.length && grPendente(e, r, dia)) { cls += ' gpend'; txt += '<span class="gsync" title="Gravando…">⏳</span>'; }
-        return `<td class="${cls}" ${ed ? `onclick="grEditar(${i},${j},${dia})"` : ''}>${txt}</td>`;
+        const nm = pl && grNomes(c).length && !/\bconf\b/.test(cls);   // nome escalado: cor clara do local
+        if (nm) cls += ' gnm';
+        return `<td class="${cls}" ${nm ? `style="background:${lc.claro}!important"` : ''} ${ed ? `onclick="grEditar(${i},${j},${dia})"` : ''}>${txt}</td>`;
       }).join('')}</tr>`;
     });
   });
@@ -4415,6 +4452,7 @@ function grVisAplicar() {
   nomes.forEach(k => box.style.removeProperty(k));
   if (vars) { Object.keys(vars).forEach(k => box.style.setProperty(k, vars[k])); box.style.background = 'var(--bg)'; box.style.color = 'var(--text)'; } else { box.style.background = ''; box.style.color = ''; }
   box.classList.toggle('grCheia', !!GR.cheia);
+  box.classList.toggle('grPlan', grPlan() && GR.layout === 'evento');
   const fx1 = grFx1(), fx2 = Math.max(60, Math.round(fx1 * 0.72));
   box.style.setProperty('--fx1w', fx1 + 'px'); box.style.setProperty('--fx2w', fx2 + 'px');
   box.classList.toggle('grEstreita', fx1 < 170);
@@ -4468,7 +4506,8 @@ function grTools() {
     <button class="btn" onclick="grZoom(-0.1)" title="Diminuir (−)">➖</button><button class="btn" id="grZ" onclick="grZoom(1)" title="Voltar a 100%">${Math.round(GRV.zoom * 100)}%</button><button class="btn" onclick="grZoom(0.1)" title="Aumentar (+)">➕</button>
     <button class="btn" onclick="grZoom('tudo')" title="Encolher até caber a largura toda">↔ Ver tudo</button>
     <label class="grLarg btn" title="Largura da coluna da esquerda (evento e função)">◧ Coluna <input type="range" min="60" max="300" step="4" value="${grFx1()}" oninput="grLarg(this.value)"></label>
-    <select onchange="grTema(this.value)" title="Fundo da grade"><option value="" ${!t ? 'selected' : ''}>Fundo: padrão</option><option value="branco" ${t === 'branco' ? 'selected' : ''}>⬜ Fundo branco</option><option value="preto" ${t === 'preto' ? 'selected' : ''}>⬛ Fundo preto</option><option value="cor" ${/^#/.test(t || '') ? 'selected' : ''}>🎨 Outra cor…</option></select>
+    <button class="btn ${grPlan() ? 'on' : ''}" onclick="GRV.plan=!grPlan();grVisSalvar();gradeDraw()" title="Cores da planilha: cada local com a sua cor (coluna do evento e dias), nomes na cor clara">🎨 Cor do local</button>
+    <select onchange="grTema(this.value)" title="Fundo da grade"><option value="" ${!t ? 'selected' : ''}>Fundo: padrão</option><option value="branco" ${t === 'branco' ? 'selected' : ''}>⬜ Fundo claro (linha preta)</option><option value="preto" ${t === 'preto' ? 'selected' : ''}>⬛ Fundo escuro (linha branca)</option><option value="cor" ${/^#/.test(t || '') ? 'selected' : ''}>🎨 Outra cor…</option></select>
     <input type="color" id="grCorFundo" value="${cor}" style="width:30px;height:30px;padding:0;border:0;background:none;${/^#/.test(t || '') ? '' : 'display:none'}" onchange="grTema(this.value)" title="Cor do fundo">
   </span>`;
 }
@@ -4501,7 +4540,7 @@ function gradeDraw() {
       <button class="btn" onclick="grIrDia(7,true)">7 dias ▶</button>
       <select id="grDia" style="margin:0;width:auto;padding:6px 8px;font-size:12px"><option value="">Ir para o dia…</option>${Array.from({ length: D.nDias }, (_, x) => `<option value="${x + 1}">${x + 1} (${GR_SEM[D.sem[x]]})</option>`).join('')}</select>
       ${grTools()}<button class="btn" onclick="grCoresAbrir()" style="margin-left:auto">🎨 Cores</button></div>
-    <div class="grade-top"><div></div></div>
+    ${grLocLeg()}<div class="grade-top"><div></div></div>
     <div class="grade-wrap">${GR.layout === 'tecnico' ? grLayoutTecnico(evs) : GR.layout === 'timeline' ? grLayoutTimeline(evs) : grLayoutEvento(evs)}</div>
     <div class="muted grLeg" style="font-size:11px;margin:8px 2px;display:flex;gap:12px;flex-wrap:wrap">
       <span><b style="color:var(--red)">＋ / vaga</b> = dia de atividade sem ninguém</span><span><b>—</b> = função inativa no dia</span><span style="color:var(--red)"><b>FALTA</b></span><span><i>NÃO CONTRATADO / INTERNET / OP. POSTO</i> = fora do anticonflito</span><span style="background:rgba(255,91,95,.28);padding:0 4px;border-radius:4px">conflito</span></div>
