@@ -1017,7 +1017,40 @@ async function abrirRelatorio(ctx) {
 
 /** Abre o formulário de check-in ou check-out. o = { acao, sub, evento, role, pedirNome, id, depois } */
 const diaBr = iso => { const m = String(iso || '').match(/^(\d{4})-(\d\d)-(\d\d)/); return m ? m[3] + '/' + m[2] : ''; };
+/* 🔒 checagem de segurança antes do check-in (só até o técnico confirmar os dados uma vez) */
+setTimeout(() => { try { verifBuscar(); } catch (e) {} }, 1500);
+const VERIF = { info: null };
+async function verifBuscar() {
+  if (!TOKEN || TESTE || lsGet('verif_ok_' + TOKEN)) return;
+  try { const d = await apiGet({ f: 'verif', t: TOKEN }); if (d && !d.erro) { VERIF.info = d; if (!d.pedir) lsSet('verif_ok_' + TOKEN, '1'); } } catch (e) { /* sem sinal: pergunta na próxima */ }
+}
+function verifModal(o) {
+  const V = VERIF.info, el = document.getElementById('pm');
+  el.innerHTML = `<div class="box"><h3>🔒 Checagem de segurança</h3>
+    <div class="muted" style="font-size:13px">Só para conferir os dados do seu cadastro. Esta mensagem aparece apenas agora, em caráter de checagem.</div>
+    <div style="font-size:16px;margin:12px 0">Você é <b>${esc(V.nome)}</b>${V.fim ? `, celular final <b>${esc(V.fim)}</b>` : ''}?</div>
+    ${V.temCpf ? `<label>Digite os <b>3 primeiros números</b> do seu CPF<input id="vCpf" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="000" style="font-size:22px;letter-spacing:6px;text-align:center"></label>`
+      : `<label>Seu cadastro está sem CPF. Digite o seu <b>CPF</b><input id="vCpf" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="000.000.000-00"></label>`}
+    <div id="vMsg"></div>
+    <div class="acts" style="flex-wrap:wrap"><button class="btn pri" id="vOk">✅ Sou eu, confirmar</button>
+      <button class="btn" id="vNao">Não sou eu / dados errados</button>
+      <button class="btn" id="vDepois" style="opacity:.8">Agora não</button></div></div>`;
+  el.style.display = 'grid';
+  const msg = document.getElementById('vMsg'), seguir = t => { if (t) avisar(t); abrirPonto(Object.assign({}, o, { _verif: 1 })); };
+  const enviar = async body => {
+    msg.innerHTML = '<div class="muted">Conferindo…</div>';
+    try {
+      const r = await apiPost(Object.assign({ acao: 'verif_ident', t: TOKEN }, body));
+      if (r && r.erro && !r.ok) { msg.innerHTML = '<div class="msg-err">' + esc(r.erro) + '</div>'; return; }
+      if (r && r.pronto) { VERIF.info.pedir = false; if (/^✅/.test(r.msg || '')) lsSet('verif_ok_' + TOKEN, '1'); seguir(r.msg); }
+    } catch (e) { msg.innerHTML = '<div class="msg-err">' + esc(e.message || e) + '</div>'; }
+  };
+  document.getElementById('vOk').onclick = () => { const v = document.getElementById('vCpf').value.replace(/\D/g, ''); if (V.temCpf ? v.length !== 3 : v.length !== 11) { msg.innerHTML = '<div class="msg-err">' + (V.temCpf ? 'Digite os 3 primeiros números do CPF.' : 'Digite o CPF com 11 números.') + '</div>'; return; } enviar(V.temCpf ? { cpf3: v } : { cpf: v }); };
+  document.getElementById('vNao').onclick = () => { const obs = prompt('O que está errado? (nome, celular, CPF…)') ; if (obs === null) return; enviar({ naoSou: true, obs }); };
+  document.getElementById('vDepois').onclick = () => seguir('');
+}
 function abrirPonto(o) {
+  if (o.acao === 'checkin' && TOKEN && !o._verif && VERIF.info && VERIF.info.pedir) { verifModal(o); return; }
   const opt = () => '<option value="">Selecione…</option>' + ALIM.map(a => `<option>${esc(a)}</option>`).join('');
   const el = document.getElementById('pm');
   // cada dia escalado tem o seu registro: escolhe o dia (link do evento) ou já vem fixo (agenda individual)
@@ -2769,9 +2802,11 @@ function cadListaDraw() {
     if (f === 'bloq' && !c.bloqueio) return false;
     if (f === 'venc' && !(c.vencimentos || []).some(v => v.situacao !== 'OK')) return false;
     if (f === 'agu' && c.status !== 'AGUARDANDO') return false;
+    if (f === 'nver' && /^✅/.test(c.verif || '')) return false;
     if (f.startsWith('eq:') && eqLista(c.equipe).indexOf(f.slice(3)) < 0) return false;
     return !q || norm([c.nome, c.apelido, c.whats, c.completo, c.funcao, c.telFmt, c.equipe, c.nrs, c.bloqueio].join(' ')).includes(q);
   }).sort((a, b) => (a.c.completo || a.c.nome).localeCompare(b.c.completo || b.c.nome));
+  if (f === 'nomes') { el.innerHTML = cadNomesHtml(q); return; }
   const nDup = window.ACAD.filter(c => (c.duplicados || []).length).length;
   el.innerHTML = (nDup && f !== 'dup' ? `<div class="prow" style="border-color:var(--red);background:rgba(227,38,43,.08)"><div class="g"><b style="color:var(--red)">🟥 ${nDup} cadastro(s) parecem duplicados</b><span class="muted" style="font-size:12px">Mesmo CPF, celular ou nome. Veja e escolha qual manter.</span></div><button class="btn" onclick="AD.cadF='dup';document.getElementById('cadF').value='dup';cadListaDraw()">Ver</button></div>` : '') +
   (lista.length ? lista.map(({ c, i }) => `<div class="prow" style="flex-wrap:wrap;${c.bloqueio || (c.duplicados || []).length ? 'border-color:var(--red)' : ''}${(c.duplicados || []).length ? ';background:rgba(227,38,43,.08)' : ''}"><div class="g" style="flex-basis:100%">
@@ -2781,12 +2816,43 @@ function cadListaDraw() {
       ${c.bloqueio ? `<span style="font-size:12px;color:var(--red);font-weight:700">⛔ ${esc(c.bloqueio)}${c.motivo ? ' · ' + esc(c.motivo) : ''} (não pode ser escalado)</span>` : ''}
       ${(c.vencimentos || []).length ? `<span style="font-size:12px">${c.vencimentos.map(v => `<span style="color:${v.situacao === 'VENCIDA' ? 'var(--red)' : v.situacao === 'VENCE LOGO' ? 'var(--amber)' : 'var(--accent)'}">${esc(v.nome)} ${esc(v.data)}${v.situacao !== 'OK' ? ' (' + v.situacao.toLowerCase() + ')' : ''}</span>`).join(' · ')}</span>` : ''}
       ${stCad(c)}
+      ${cadVerifHtml(c)}
       ${(c.duplicados || []).map(d => `<span style="font-size:12px;color:var(--red);font-weight:700">🟥 Duplicado? ${esc(d.nome)} (mesmo ${esc([...new Set(d.por)].join(', '))})
         <button class="btn" style="padding:4px 10px;font-size:12px;margin-left:4px" onclick="admCadMesclar('${c.id}','${d.id}')">Manter este e juntar</button></span>`).join('')}</div>
     <button class="btn pri" onclick="admCadEditar(${i})">✏ Ficha</button>
     <a class="btn" style="text-decoration:none;color:inherit" href="${esc(c.waLink)}" target="_blank" rel="noopener">📲 ${c.status === 'AGUARDANDO' ? 'Mandar link' : 'Reenviar link'}</a>
     <button class="btn" onclick="copiar(window.ACAD[${i}].link)">Copiar link</button>
     <button class="btn" onclick="admCadDel(${i})">🗑</button></div>`).join('') : '<div class="muted" style="padding:10px 0">Nenhum técnico encontrado.</div>');
+}
+/* 🔒 checagem de segurança feita pelo técnico no check-in */
+function cadVerifHtml(c) {
+  const v = c.verif || '', id = c.id;
+  if (/^✅/.test(v)) return `<span style="font-size:12px;color:var(--accent)">🔒 ${esc(v)} <button class="btn" style="padding:2px 8px;font-size:11px;margin-left:4px" onclick="admCadVerif('${id}',false)">↺ pedir de novo</button></span>`;
+  if (/^(⚠|🕓)/.test(v)) return `<span style="font-size:12px;color:var(--amber);font-weight:700">🔒 ${esc(v)} <button class="btn" style="padding:2px 8px;font-size:11px;margin-left:4px" onclick="admCadVerif('${id}',true)">✅ Conferi, está certo</button></span>`;
+  return c.status === 'AGUARDANDO' ? '' : '<span style="font-size:12px" class="muted">🔒 ainda não confirmou os dados no check-in</span>';
+}
+async function admCadVerif(id, ok) {
+  try { const r = await admPost({ acao: 'adm_cad_verif', id, ok }); avisar(r.msg); await admCarregar(); admDraw(); } catch (e) { alert(e.message || e); }
+}
+/* 👥 nomes iguais: todos os LEONARDOs juntos, todos os WILLIANs juntos… para conferir quem é quem */
+function cadNomesHtml(q) {
+  const g = {};
+  window.ACAD.forEach((c, i) => { const k = norm(c.completo || c.nome).split(' ')[0]; if (k && k.length > 1) (g[k] = g[k] || []).push({ c, i }); });
+  const grupos = Object.keys(g).filter(k => g[k].length > 1 && (!q || k.includes(q) || g[k].some(x => norm([x.c.nome, x.c.completo].join(' ')).includes(q))))
+    .map(k => ({ k, m: g[k], ok: g[k].every(x => /^✅/.test(x.c.nomeConf || '')) })).sort((a, b) => a.ok - b.ok || b.m.length - a.m.length || a.k.localeCompare(b.k));
+  if (!grupos.length) return '<div class="muted" style="padding:10px 0">Nenhum nome repetido.</div>';
+  const falta = grupos.filter(x => !x.ok).length;
+  return `<div class="muted" style="font-size:12px;margin:6px 0 10px">${grupos.length} nome(s) repetido(s) · <b>${falta} para conferir</b>. Confira se cada um tem o seu celular, CPF e nome completo, e se na escala aparece com sobrenome (ex.: LEONARDO GOMES, LEONARDO DANTAS). Quando estiver tudo certo, toque em ✅ Conferido.</div>` +
+    grupos.map(G => `<div class="prow" style="flex-direction:column;align-items:stretch;${G.ok ? '' : 'border-color:var(--amber)'}">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:15px">${esc(G.k.toUpperCase())}</b><span class="muted" style="font-size:12px">${G.m.length} cadastros</span>
+        <span style="margin-left:auto;font-size:12px;${G.ok ? 'color:var(--accent)' : 'color:var(--amber);font-weight:700'}">${G.ok ? '✅ conferido' : '⏳ conferir'}</span>
+        <button class="btn ${G.ok ? '' : 'pri'}" style="padding:4px 10px;font-size:12px" onclick="admNomeConf('${G.m.map(x => x.c.id).join(',')}',${G.ok})">${G.ok ? '↺ Desfazer' : '✅ Conferido'}</button></div>
+      ${G.m.map(({ c, i }) => { const semSob = norm(c.nome).split(' ').length < 2; return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:6px;margin-top:6px">
+        <div style="flex:1;min-width:220px"><b>${esc(c.completo || c.nome)}</b><div class="muted" style="font-size:12px">na escala: <b style="${semSob ? 'color:var(--amber)' : ''}">${esc(c.nome)}</b>${semSob ? ' ⚠ sem sobrenome' : ''}${c.apelido && c.apelido !== c.nome ? ' (' + esc(c.apelido) + ')' : ''} · ${esc(c.telFmt || 'sem celular')}</div>${cadVerifHtml(c)}</div>
+        <button class="btn" style="padding:4px 10px;font-size:12px" onclick="admCadEditar(${i})">✏ Ficha</button></div>`; }).join('')}</div>`).join('');
+}
+async function admNomeConf(ids, desfazer) {
+  try { const r = await admPost({ acao: 'adm_cad_nomeconf', ids: ids.split(','), desfazer }); avisar(r.msg); await admCarregar(); admDraw(); } catch (e) { alert(e.message || e); }
 }
 /* ---------- Pendências de cadastro: quem está escalado e falta cadastro / telefone ---------- */
 /* 🔒 segurança do cadastro: troca de PIX pedida pelo técnico e cadastros novos feitos pelo link do grupo */
@@ -3504,7 +3570,7 @@ function admDraw0() {
     ${window.ACAD.length ? `<div class="card"><h3 style="margin:0 0 6px;font-size:15px">🗂 Banco de técnicos <span class="muted" style="font-size:12px;font-weight:400">(${window.ACAD.length})</span></h3>
       <div class="muted" style="font-size:12px">Toque em <b>✏ Ficha</b> para ver e editar tudo do técnico: documentos, funções habilitadas, NRs e validades, veículo, avaliação e bloqueio.</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><input id="cadQ" placeholder="🔎 Buscar por nome, apelido, função, CPF, placa…" style="flex:1;min-width:200px;margin:0" value="${esc(AD.cadQ || '')}" oninput="AD.cadQ=this.value;cadListaDraw()">
-        <select id="cadF" style="flex:0 0 auto;margin:0" onchange="AD.cadF=this.value;cadListaDraw()">${[['', 'Todos'], ['dup', '🟥 Possíveis duplicados'], ['bloq', '⛔ Bloqueados'], ['venc', '⚠ NR/ASO vencida ou vencendo'], ['agu', '⏳ Aguardando preenchimento']].concat((() => { const o = []; window.ACAD.forEach(c => eqLista(c.equipe).forEach(e => { if (o.indexOf(e) < 0) o.push(e); })); return o.sort().map(e => ['eq:' + e, '👥 Equipe ' + e]); })()).map(([v, l]) => `<option value="${v}" ${(AD.cadF || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <select id="cadF" style="flex:0 0 auto;margin:0" onchange="AD.cadF=this.value;cadListaDraw()">${[['', 'Todos'], ['dup', '🟥 Possíveis duplicados'], ['bloq', '⛔ Bloqueados'], ['venc', '⚠ NR/ASO vencida ou vencendo'], ['agu', '⏳ Aguardando preenchimento'], ['nver', '🔒 Checagem do check-in: pendente / a conferir'], ['nomes', '👥 Nomes iguais (conferir)']].concat((() => { const o = []; window.ACAD.forEach(c => eqLista(c.equipe).forEach(e => { if (o.indexOf(e) < 0) o.push(e); })); return o.sort().map(e => ['eq:' + e, '👥 Equipe ' + e]); })()).map(([v, l]) => `<option value="${v}" ${(AD.cadF || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div id="cadLista"></div></div>` : ''}
     <div class="card"><h3 style="margin:0 0 6px;font-size:15px">🍽️ Valores de refeição</h3>
       <div class="muted" style="font-size:12px">Aparecem no link de cadastro e na agenda de cada técnico.</div>
