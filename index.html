@@ -87,6 +87,7 @@ h1{margin:0;font-size:20px}.sub{color:var(--muted);font-size:12px;display:flex;a
 /* 🎨 estilo planilha: cor do local (igual à aba de escala) — fundo claro com linha preta ou fundo escuro com linha branca */
 .grPlan .grade th,.grPlan .grade td{border-right:1px solid var(--text)!important;border-bottom:1px solid var(--text)!important}
 .grPlan .grade td.fx1.gloc .glista{color:#111!important;background:#fff!important}
+.kpT td,.kpT th{padding:6px 6px;border-bottom:1px solid var(--line);vertical-align:middle}.kpT th{font-size:12px;color:var(--muted)}
 .grPlan .grade td.fx1.gloc .gconf{color:#111!important;background:#fff!important;border-color:#fff!important}
 .grPlan .grade td.vaga,.grPlan .grade td.ina,.grPlan .grade td.marca,.grPlan .grade td.falta{background:transparent}
 .grPlan .grade td.conf{background:#ff0000!important;color:#fff!important}
@@ -1637,6 +1638,56 @@ async function abrirFechamento(q, de, ate) {
 }
 function ftQ(id) { abrirFechamento(id); }
 function ftPer() { const de = document.getElementById('ftDe').value, ate = document.getElementById('ftAte').value; if (!de || !ate) return avisar('Escolha as duas datas.'); abrirFechamento('', de, ate); }
+/* ----- 📊 Índice dos técnicos (ADM): quem mais é escalado, no geral e por setor ----- */
+const KP = { d: null, carregando: false, erro: '', de: '', ate: '', setor: '', q: '' };
+const KP_SET = [['', 'Geral (todos)'], ['video', 'Vídeo'], ['som', 'Som'], ['luz', 'Luz'], ['geral', 'Funções gerais']];
+async function kpCarregar() {
+  KP.carregando = true; KP.erro = '';
+  try { const p = { f: 'kpi', a: ADM }; if (KP.de) p.de = KP.de; if (KP.ate) p.ate = KP.ate; const d = await apiGet(p); if (d.erro) throw new Error(d.erro); KP.d = d; KP.de = d.de; KP.ate = d.ate; }
+  catch (e) { KP.erro = e.message || String(e); KP.d = null; }
+  KP.carregando = false; if (AD.tab === 'kpi') admDraw();
+}
+function kpPeriodo() { KP.de = document.getElementById('kpDe').value; KP.ate = document.getElementById('kpAte').value; KP.d = null; kpCarregar(); admDraw(); }
+function kpMes(n) { return String(n || '').replace(/^EQUIPE VIDEO /i, '').replace(/ - ANTI-CONFLITO$/i, ''); }
+function kpiHtml() {
+  if (!KP.d && !KP.carregando && !KP.erro) setTimeout(kpCarregar, 0);
+  if (KP.erro) return `<div class="card msg-err">⚠ ${esc(KP.erro)} <button class="btn" onclick="KP.erro='';kpCarregar()">Tentar de novo</button></div>`;
+  if (!KP.d) return '<div class="card muted">Calculando o índice dos técnicos…</div>';
+  const D = KP.d, st = KP.setor, T = D.total;
+  const base = st ? (T.porSetor[st] || 0) : T.escalas;
+  const val = t => st ? (t.setores[st] || 0) : t.escalas;
+  const q = norm(KP.q);
+  let lista = D.tecnicos.filter(t => val(t) > 0).map(t => ({ t, v: val(t) })).sort((a, b) => b.v - a.v || b.t.dias - a.t.dias);
+  lista.forEach((x, i) => x.pos = i + 1);
+  const max = lista.length ? lista[0].v : 1, media = lista.length ? lista.reduce((s, x) => s + x.v, 0) / lista.length : 0;
+  if (q) lista = lista.filter(x => norm(x.t.nome).includes(q));
+  const SN = { video: 'Vídeo', som: 'Som', luz: 'Luz', geral: 'Geral' }, SC = { video: '#3b82f6', som: '#a855f7', luz: '#f59e0b', geral: '#64748b' };
+  const md = ['🥇', '🥈', '🥉'];
+  const card = (n, l, c) => `<div style="flex:1;min-width:120px;background:var(--panel2);border-radius:10px;padding:10px 12px"><div style="font-size:22px;font-weight:900;${c ? 'color:' + c : ''}">${n}</div><div class="muted" style="font-size:12px">${l}</div></div>`;
+  const setCards = ['video', 'som', 'luz', 'geral'].map(k => { const n = D.tecnicos.filter(t => t.setores[k] > 0).length; return `<button class="btn ${st === k ? 'on' : ''}" style="flex:1;min-width:110px;flex-direction:column;align-items:flex-start;border-left:4px solid ${SC[k]}" onclick="KP.setor='${k}';admDraw()"><b>${SN[k]}</b><span class="muted" style="font-size:11px">${n} técnico(s) · ${T.porSetor[k] || 0} escala(s)</span></button>`; }).join('');
+  const linhas = lista.map(({ t, v, pos }) => {
+    const pct = base ? Math.round(v / base * 1000) / 10 : 0, w = Math.max(2, Math.round(v / max * 100)), acima = v >= media;
+    const setTag = Object.keys(SN).filter(k => t.setores[k]).map(k => `<span style="display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:9px;background:${SC[k]};color:#fff;margin:1px 2px 0 0">${SN[k]} ${t.setores[k]}</span>`).join('');
+    return `<tr><td style="text-align:center;font-weight:900">${md[pos - 1] || pos + 'º'}</td>
+      <td><b>${esc(t.nome)}</b><div>${setTag}</div><div class="muted" style="font-size:11px">${t.funcoes.map(f => esc(f.f) + ' (' + f.n + ')').join(' · ')}</div></td>
+      <td style="min-width:150px"><div style="background:var(--panel2);border-radius:6px;height:14px;overflow:hidden"><div style="width:${w}%;height:100%;background:${st ? SC[st] : (acima ? 'var(--ok)' : '#94a3b8')}"></div></div>
+        <div style="font-size:11.5px;margin-top:2px"><b>${pct}%</b> <span class="muted">${st ? 'do setor' : 'das escalas'}${acima ? ' · acima da média' : ''}</span></div></td>
+      <td style="text-align:center;font-weight:800">${v}</td><td style="text-align:center">${t.dias}</td><td style="text-align:center">${t.eventos}</td>
+      <td class="muted" style="font-size:11px">${Object.keys(t.meses).map(m => esc(kpMes(m)).split(' ')[0].slice(0, 3) + ' ' + t.meses[m]).join(' · ')}</td></tr>`;
+  }).join('');
+  return `<div class="card"><h3 style="margin:0 0 4px;font-size:15px">📊 Índice dos técnicos</h3>
+    <div class="muted" style="font-size:12px">Quem mais é escalado no período, no geral e por setor. <b>Escala</b> = um dia num evento · <b>Dias</b> = dias diferentes trabalhados · <b>Índice</b> = parte das escalas do período (ou do setor) que ficou com o técnico. Eventos cancelados, FALTA, NÃO CONTRATADO e "—" não contam.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:end">
+      <label style="flex:1;min-width:150px">De<select id="kpDe">${D.abas.map(a => `<option value="${esc(a)}" ${a === D.de ? 'selected' : ''}>${esc(kpMes(a))}</option>`).join('')}</select></label>
+      <label style="flex:1;min-width:150px">Até<select id="kpAte">${D.abas.map(a => `<option value="${esc(a)}" ${a === D.ate ? 'selected' : ''}>${esc(kpMes(a))}</option>`).join('')}</select></label>
+      <button class="btn pri" onclick="kpPeriodo()">Calcular</button><button class="btn" onclick="KP.d=null;kpCarregar();admDraw()" title="Atualizar">↻</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${card(T.tecnicos, 'técnicos escalados')}${card(T.escalas, 'escalas (dia × evento)')}${card(T.eventos, 'eventos')}${card(T.media, 'escalas por técnico (média)')}</div></div>
+  <div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ${!st ? 'on' : ''}" style="flex:1;min-width:110px;flex-direction:column;align-items:flex-start;border-left:4px solid var(--ok)" onclick="KP.setor='';admDraw()"><b>🏆 Geral</b><span class="muted" style="font-size:11px">${T.tecnicos} técnico(s) · ${T.escalas} escala(s)</span></button>${setCards}</div>
+    <div style="display:flex;gap:8px;align-items:center;margin:10px 0 6px;flex-wrap:wrap"><b style="font-size:14px">${st ? 'Ranking ' + SN[st] : 'Ranking geral'}</b><span class="muted" style="font-size:12px">${lista.length} técnico(s) · média ${Math.round(media * 10) / 10} escala(s)</span>
+      <input id="kpQ" placeholder="🔎 Buscar técnico" value="${esc(KP.q)}" style="margin:0 0 0 auto;max-width:220px" oninput="KP.q=this.value;clearTimeout(KP.t);KP.t=setTimeout(()=>{admDraw();const i=document.getElementById('kpQ');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},300)"></div>
+    <div style="overflow:auto"><table class="kpT" style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th>#</th><th style="text-align:left">Técnico</th><th style="text-align:left">Índice</th><th>Escalas</th><th>Dias</th><th>Eventos</th><th style="text-align:left">Por mês</th></tr></thead>
+    <tbody>${linhas || '<tr><td colspan="7" class="muted">Ninguém escalado neste período.</td></tr>'}</tbody></table></div></div>`;
+}
 /* ----- 🕘 Histórico (ADM): quem alterou o quê, quando e por onde ----- */
 const HI = { q: '', desde: '', origem: '', d: null, carregando: false, erro: '' };
 async function hiCarregar() {
@@ -2224,7 +2275,7 @@ function exclusoesHtml() {
         ${x.restaurado ? '' : `<button class="btn" onclick="exRestaurar('${esc(x.id)}')">↩ Restaurar</button>`}<button class="btn" title="Apagar de vez" onclick="exApagar('${esc(x.id)}')">✕</button></div>`)
         .filter((h, i, a) => a.indexOf(h) === i).join('') : '<div class="muted">A Lixeira está vazia.</div>'}</div>`;
 }
-const AD = { tab: ['reg', 'links', 'chat', 'grade', 'escala', 'coordg', 'acessos', 'cont', 'km', 'posto', 'conv', 'fech', 'compr', 'aviso', 'exc', 'hist', 'regra'].includes(new URLSearchParams(location.search).get('tab')) ? new URLSearchParams(location.search).get('tab') : 'reg', ev: '', q: '', d: null };
+const AD = { tab: ['reg', 'links', 'chat', 'grade', 'escala', 'coordg', 'acessos', 'cont', 'km', 'posto', 'conv', 'fech', 'compr', 'aviso', 'exc', 'hist', 'kpi', 'regra'].includes(new URLSearchParams(location.search).get('tab')) ? new URLSearchParams(location.search).get('tab') : 'reg', ev: '', q: '', d: null };
 /* WhatsApp no computador: o app do Windows troca emojis por "?" quando a mensagem vem por link (wa.me).
    No computador abrimos pelo WhatsApp Web, que recebe o texto certinho; no celular continua no app. */
 const WA_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
@@ -3292,7 +3343,7 @@ function admDraw0() {
   const D = AD.d, app = document.getElementById('app');
   const nChat = AD.chat ? AD.chat.naoLidas : 0;
   const nCont = (D.contestacoes || []).filter(c => c.status === 'ABERTA' || c.status === 'EM ANÁLISE').length;
-  const tabs = [['reg', 'Registros'], ['links', 'Links de check-in'], ['chat', '💬 Atendimento' + (nChat ? ` (${nChat})` : '')], ['grade', '🗓 Grade do mês'], ['escala', 'Escala'], ['coordg', '🧾 Cadastro' + ((D.segPend || []).length ? ` (🔒${D.segPend.length})` : '')], ['acessos', '🔐 Acessos'], ['cont', '💰 Contestações' + (nCont ? ` (${nCont})` : '')], ['km', '🚗 Km' + (KMA.d && KMA.d.pend ? ` (${KMA.d.pend})` : '')], ['posto', '📍 Posto fixo' + pfSinal()], ['conv', '📣 Convocação'], ['aviso', '📢 Avisos'], ['fech', '🧾 Fechamento'], ['compr', '🚗 Comprovantes' + (D.comprPend ? ` (${D.comprPend})` : '')], ['exc', '🗑 Exclusões'], ['hist', '🕘 Histórico'], ['regra', '⚙ Configurações']];
+  const tabs = [['reg', 'Registros'], ['links', 'Links de check-in'], ['chat', '💬 Atendimento' + (nChat ? ` (${nChat})` : '')], ['grade', '🗓 Grade do mês'], ['escala', 'Escala'], ['coordg', '🧾 Cadastro' + ((D.segPend || []).length ? ` (🔒${D.segPend.length})` : '')], ['acessos', '🔐 Acessos'], ['cont', '💰 Contestações' + (nCont ? ` (${nCont})` : '')], ['km', '🚗 Km' + (KMA.d && KMA.d.pend ? ` (${KMA.d.pend})` : '')], ['posto', '📍 Posto fixo' + pfSinal()], ['conv', '📣 Convocação'], ['aviso', '📢 Avisos'], ['fech', '🧾 Fechamento'], ['compr', '🚗 Comprovantes' + (D.comprPend ? ` (${D.comprPend})` : '')], ['exc', '🗑 Exclusões'], ['kpi', '📊 Índice dos técnicos'], ['hist', '🕘 Histórico'], ['regra', '⚙ Configurações']];
   let body = '';
   if (AD.tab === 'chat') {
     const C = AD.chat || { conversas: [], msgs: [], ativo: true };
@@ -3493,6 +3544,8 @@ function admDraw0() {
     body = kmaHtml();
   } else if (AD.tab === 'hist') {
     body = historicoHtml();
+  } else if (AD.tab === 'kpi') {
+    body = kpiHtml();
   } else if (AD.tab === 'fech') {
     body = fechAdmHtml();
   } else if (AD.tab === 'compr') {
